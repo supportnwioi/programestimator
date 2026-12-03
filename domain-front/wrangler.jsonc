@@ -1,0 +1,11 @@
+// Front door for tuition.nwioi.com.
+// nwioi.com's DNS is hosted outside Cloudflare, so a Worker custom domain isn't available.
+// Cloudflare Pages accepts custom domains on externally hosted DNS (via a CNAME), so this
+// Pages project only forwards every request to the existing `programestimator` Worker
+// through a service binding. No estimator code lives here.
+{
+  "name": "nwioi-tuition",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2025-11-01",
+  "services": [{ "binding": "ESTIMATOR", "service": "programestimator" }]
+}

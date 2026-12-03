@@ -482,3 +482,58 @@ body.finder details.equity > summary { cursor: pointer; color: var(--accent); fo
 body.finder details.equity[open] { padding-bottom: 10px; }
 @media (min-width: 681px) { .pay-opt { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.1fr); grid-template-areas: "name amt detail"; align-items: baseline; } .pay-detail { text-align: right; } }
 .after-core { grid-column: 1 / -1; margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 8px; } .after-core p { margin: 2px 0; }
+
+/* =====================================================================
+   NWIOI brand, matched to the new www.nwioi.com (Astro site, src/styles/site.css):
+   ink #201c19 · olive #384034 · gold #d3a468 · rule #9d8060 · brown #3d2118 · blue #263346;
+   Baskervville headings, Manrope text, 2px gold buttons, #176889 focus ring. Light only, like the site.
+   ===================================================================== */
+:root:has(body.finder) { color-scheme: light; }
+body.finder, :root:not([data-theme="light"]) body.finder, :root[data-theme="dark"] body.finder {
+  --ink: #201c19; --brown: #3d2118; --tan: #d3a468; --gold: #d3a468; --tan-deep: #9d8060; --olive: #384034; --navy: #263346; --rule: #9d8060;
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #f6efe7; --text: #201c19; --muted: #5b524a; --line: #e8e2da;
+  --accent: #3d2118; --accent-ink: #ffffff; --accent-soft: #f6efe7; --ok: #384034; --ok-soft: #ecefe8;
+  --btn-bg: #d3a468; --btn-ink: #261a0d; --btn-hover: #e0b987;
+  --serif: 'Baskervville', Georgia, serif;
+  --shadow: none;
+  font-family: 'Manrope', Arial, sans-serif;
+  color: var(--ink); background: #fff;
+}
+body.finder h1, body.finder h2, body.finder h3:not(.small-h), body.finder .opt-name, body.finder .q-legend, body.finder .result-h, body.finder .savings-lead { font-family: var(--serif); font-weight: 400; }
+body.finder :focus-visible { outline: 3px solid #176889; outline-offset: 3px; }
+body.finder .skip-link { position: absolute; left: -9999px; }
+body.finder .skip-link:focus { position: fixed; top: 1rem; left: 1rem; z-index: 30; padding: .7rem 1rem; background: #fff; color: var(--ink); }
+body.finder .brand-strip { display: none; }
+body.finder .announcement { display: grid; min-height: 40px; place-items: center; padding: .3rem 1rem; background: var(--brown); font-weight: 650; }
+body.finder .announcement a { color: #e3bc84; text-decoration: none; }
+body.finder .announcement a:hover { text-decoration: underline; }
+body.finder header.site { background: #fff; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+body.finder .header-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 24px; padding-top: 12px; padding-bottom: 12px; max-width: 1100px; }
+body.finder .header-logo img { width: auto; height: 72px; }
+body.finder .header-title { display: flex; flex-direction: column; line-height: 1.25; }
+body.finder .header-kicker { font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rule); }
+body.finder .header-title strong { font-family: var(--serif); font-weight: 400; font-size: 1.35rem; color: var(--ink); }
+body.finder .header-nav { display: flex; gap: 18px; font-weight: 600; font-size: .95rem; }
+body.finder .header-nav a { color: var(--ink); text-decoration: none; }
+body.finder .header-nav a:hover { text-decoration: underline; text-underline-offset: .15em; }
+body.finder .btn.primary, body.finder button.primary, body.finder .estimate-bar .bar-btn { background: var(--gold); border-color: var(--gold); color: #261a0d; border-radius: 2px; }
+body.finder .btn.primary:hover, body.finder button.primary:hover { background: #e0b987; border-color: #e0b987; }
+body.finder .estimate-bar { background: var(--brown); }
+body.finder .hero h1::after { background: var(--rule); }
+body.finder .lede { color: #524c43; }
+body.finder .opt-card, body.finder .flow, body.finder .rows, body.finder .card { border-color: var(--line); }
+body.finder .quick-result { border-left-color: var(--olive); }
+body.finder footer.site { background: var(--brown); color: #f3e7d8; padding: 28px 0 36px; margin-top: 28px; }
+body.finder footer.site a { color: #e3bc84; }
+body.finder .footer-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 8px 0 12px; font-weight: 600; }
+body.finder main.wrap { max-width: 960px; }
+@media (max-width: 760px) {
+  body.finder .header-row { grid-template-columns: auto minmax(0, 1fr); }
+  body.finder .header-nav { grid-column: 1 / -1; gap: 16px; font-size: .9rem; }
+  body.finder .header-logo img { height: 52px; }
+  body.finder .header-title strong { font-size: 1.1rem; }
+}
+/* question headings sit above the section rule, not on it */
+body.finder .src-q > legend.q-legend { float: left; width: 100%; padding: 0; margin-bottom: 6px; }
+body.finder .src-q > legend.q-legend + * { clear: both; }
+body.finder .learned .prior-q { border-top: 0; margin-top: 4px; padding-top: 0; }

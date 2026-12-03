@@ -823,3 +823,28 @@ test('Track finder: CE question — one total plus who approved it; same rules (
   assert.equal(squash(await text(page, '#by-category summary')), 'Enter hours by category, if you know them');
   await page.close();
 });
+
+test('Track finder: NWIOI branding and navigation back to www.nwioi.com on desktop, tablet and mobile', async () => {
+  for (const opts of [{ viewport: { width: 1366, height: 900 } }, { ...devices['iPad (gen 7)'] }, { ...devices['iPhone 13'] }]) {
+    const page = await browser.newPage(opts);
+    page.on('pageerror', (e) => { throw e; });
+    await page.goto(BASE);
+    assert.equal(await page.getAttribute('[data-testid="back-home"]', 'href'), 'https://www.nwioi.com');
+    assert.equal(await page.getAttribute('.header-logo', 'href'), 'https://www.nwioi.com');
+    assert.equal(await page.getAttribute('[data-testid="footer-home"]', 'href'), 'https://www.nwioi.com');
+    assert.equal(await page.getAttribute('.header-logo img', 'alt'), 'Northwest Institute on Intimacy');
+    assert.ok(await page.evaluate(() => document.querySelector('.header-logo img').naturalWidth > 0), 'logo loads');
+    assert.match(await page.title(), /Northwest Institute on Intimacy/);
+    assert.doesNotMatch(await page.textContent('body'), /Institute of Intimacy/);
+    const style = await page.evaluate(() => ({ h1: getComputedStyle(document.querySelector('h1')).fontFamily, body: getComputedStyle(document.body).fontFamily }));
+    assert.match(style.h1, /Baskervville/);
+    assert.match(style.body, /Manrope/);
+    await choose(page, 'sex_therapist');
+    await college(page, 'yes', 10, 'hours');
+    await settled(page);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.quick-result .btn.primary')).backgroundColor), 'rgb(211, 164, 104)', 'NWIOI gold');
+    assert.equal(await page.getAttribute('.quick-result [data-testid="primary-cta"]', 'href'), LINKS.schedulingUrl, 'admissions pathway preserved');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'no horizontal scroll');
+    await page.close();
+  }
+});
