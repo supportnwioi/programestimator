@@ -319,7 +319,7 @@ function investmentBlock() {
         <dt>SAR</dt><dd data-testid="inv-core-sar">${sarText(c.sar)}</dd>
         <dt class="inv-total">Estimated educational investment</dt><dd class="inv-total" data-testid="inv-core-total">${moneyRange(c.totalMinDisplay, c.totalMaxDisplay)}</dd>
       </dl>
-      ${pay ? `<p class="small muted" data-testid="inv-pay">Payment options for package tuition: ${pay}. Additional CEUs and SAR are billed separately.</p>` : ''}
+      ${pay ? `<p class="small muted" data-testid="inv-pay">Payment options for package tuition: ${pay}. ${core.kind === 'comprehensive' ? 'Additional CEUs are' : 'Additional CEUs and SAR are'} billed separately.</p>` : ''}
     </div>` : '';
   const alaCol = `<div class="inv-col${v.recommended === 'alaCarte' ? ' is-recommended' : ''}" data-testid="inv-ala">
       <h4>À La Carte</h4>
@@ -328,7 +328,7 @@ function investmentBlock() {
         <dt>SAR</dt><dd data-testid="inv-ala-sar">${sarText(a.sar)}</dd>
         <dt class="inv-total">Estimated educational investment</dt><dd class="inv-total" data-testid="inv-ala-total">${esc(a.totalDisplay)}</dd>
       </dl>` : `<p class="small" data-testid="inv-ala-pending">Enter your hours by category to compare individual courses. <button type="button" class="link" data-open-categories>Enter hours by category</button></p>`}
-      ${core.kind === 'comprehensive' ? `<p class="small muted" data-testid="inv-ala-supervision">Education${a ? ' and SAR' : ''} only. Doesn’t include the ${result.supervision?.required ?? 25} supervision hours the ${esc(core.name)} includes; supervision would be arranged separately.</p>` : ''}
+      ${core.kind === 'comprehensive' ? `<p class="small muted" data-testid="inv-ala-supervision">Courses${a && a.sar.status === 'needed' ? ' and SAR' : ''} only. Doesn’t include the ${result.supervision?.required ?? 25} supervision hours the ${esc(core.name)} includes; supervision would be arranged separately.</p>` : ''}
     </div>`;
   return `<section class="investment" data-testid="investment" aria-labelledby="inv-h">
     <h3 id="inv-h" class="inv-h">${esc(v.title)}</h3>
