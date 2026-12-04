@@ -44,11 +44,12 @@ function pricing() {
   <form id="settings">
     <div class="grid2">
       <div class="field"><label for="er">Education rate per CE hour ($)</label><input type="number" min="0" step="0.01" id="er" name="educationRatePerCeHour" value="${s.educationRatePerCeHour}"></div>
-      <div class="field"><label for="sr">Supervision rate per hour ($)</label><input type="number" min="0" step="0.01" id="sr" name="supervisionRatePerHour" value="${s.supervisionRatePerHour}"></div>
+
       <div class="field"><label for="sp">SAR price ($)</label><input type="number" min="0" step="0.01" id="sp" name="sarPrice" value="${s.sarPrice}"></div>
       <div class="field"><label for="bf">Price range buffer (± $)</label><input type="number" min="0" step="1" id="bf" name="priceRangeBuffer" value="${s.priceRangeBuffer}"></div>
     </div>
-    <div class="field"><label for="su">Admissions scheduling URL ${placeholderChip(s.schedulingUrl)}</label><input type="url" id="su" name="schedulingUrl" value="${esc(s.schedulingUrl)}"></div>
+    <div class="field"><label for="su">Inquiry / prior-training review URL ${placeholderChip(s.schedulingUrl)}</label><input type="url" id="su" name="schedulingUrl" value="${esc(s.schedulingUrl)}"></div>
+    <div class="field"><label for="cu">Free admissions call booking URL ${placeholderChip(s.calendarUrl)}</label><input type="url" id="cu" name="calendarUrl" value="${esc(s.calendarUrl || '')}"></div>
     <div class="field"><label for="cu">Admissions contact link (https:// or mailto:) ${placeholderChip(s.contactUrl)}</label><input type="text" id="cu" name="contactUrl" value="${esc(s.contactUrl)}"></div>
     <h3>What NWIOI provides</h3>
     <p class="small muted">Requirements NWIOI does not provide for a path are shown to students as “may need to complete outside NWIOI” and left out of the price.</p>
@@ -68,8 +69,8 @@ function tracks() {
     ${errors.length ? `<div class="notice warn small">${errors.map(esc).join('<br>')}</div>` : '<div class="notice ok small">Catalog matches the active AASECT rulesets.</div>'}
     <table><thead><tr><th>Credential</th><th>Tier I · Core Program</th><th>Tier II · À La Carte</th></tr></thead><tbody>
     ${Object.entries(catalog.credentials).map(([k, t]) => `<tr><td>${esc(PATHS[k] || k)}</td>
-      <td>${m(t.core.tuition)} ${chip(t.core.status)}<div class="small muted">${t.core.ceus} CEUs + SAR · ${t.core.supervision.individualHours} ind + ${t.core.supervision.groupHours} group h · ${t.core.minMonths} mo · mapping: ${t.core.curriculumMapping ? `${t.core.curriculumMapping.core} core + ${t.core.curriculumMapping.skills} skills` : '<strong>not set</strong> (51-hour rough estimate)'}</div></td>
-      <td>${m(t.alaCarte.ceuRate.amount)}/CEU ${chip(t.alaCarte.ceuRate.status)}<div class="small muted">SAR ${m(t.alaCarte.sar.price)} ${esc(t.alaCarte.sar.status)} · ${m(t.alaCarte.supervision.individualRate)}/ind h, ${m(t.alaCarte.supervision.groupSessionRate)}/${t.alaCarte.supervision.groupSessionHours}h group ${esc(t.alaCarte.supervision.status)}</div></td></tr>`).join('')}
+      <td>${m(t.core.tuition)} ${chip(t.core.status)}<div class="small muted">${esc(t.core.kind === 'comprehensive' ? 'Core Program' : 'Education Core')} · ${t.core.ceus} education hours${t.core.education ? ` (${t.core.education.coreKnowledge} CKA + ${t.core.education.skillsAsync} async + ${t.core.education.skillsLive} live skills)` : ''}${t.core.includesSupervision && t.core.supervision ? ` · supervision ${t.core.supervision.individualHours} ind + ${t.core.supervision.groupHours} group h · ${t.core.minMonths} mo` : ' · supervision separate'}${t.core.includesSar ? ' · SAR included' : ' · SAR separate'}</div></td>
+      <td>${m(t.alaCarte.ceuRate.amount)}/CEU ${chip(t.alaCarte.ceuRate.status)}<div class="small muted">SAR ${m(t.alaCarte.sar.price)} ${esc(t.alaCarte.sar.status)} · supervision not priced in the estimator</div></td></tr>`).join('')}
     </tbody></table>
     <h3 style="margin-top:16px">Edit catalog</h3>
     <p class="small muted">Change <code>"status": "draft"</code> to <code>"approved"</code> to publish an offer. Add real links (enroll, supervisors, sampleWeekend, apply, courses) and approved payment plans (<code>{"label","monthly","months","total","status"}</code>).</p>
@@ -133,7 +134,7 @@ function estimates() {
   ${data.estimates.map((e) => `<tr><td class="small">${esc(e.createdAt)}<br>${esc(e.id)}</td><td class="small">${esc(PATHS[e.path])}<br>${esc(e.rulesetId)}</td>
     <td class="small">${e.price.lines.map((l) => `${esc(REQS[l.key] || l.key)}: ${l.kind === 'sar' ? money(l.price) : `${l.hours} h × ${money(l.rate)}`} = ${money(l.amount)}`).join('<br>') || '—'}${e.price.outsideNwioi.length ? `<br>Outside NWIOI: ${esc(e.price.outsideNwioi.join(', '))}` : ''}</td>
     <td>${money(e.price.amount)}</td><td>${esc(e.public.range.display)}</td>
-    <td class="small">Edu ${money(e.pricing.educationRatePerCeHour)}/h · Sup ${money(e.pricing.supervisionRatePerHour)}/h · SAR ${money(e.pricing.sarPrice)} · ±${money(e.pricing.priceRangeBuffer)}</td></tr>`).join('')}
+    <td class="small">Edu ${money(e.pricing.educationRatePerCeHour)}/h/h · SAR ${money(e.pricing.sarPrice)} · ±${money(e.pricing.priceRangeBuffer)}</td></tr>`).join('')}
   </tbody></table></section>`;
 }
 
@@ -151,7 +152,7 @@ $.addEventListener('submit', async (ev) => {
     }
     catch (e) { if (e.message !== 'Sign in required') showLogin(e.message); else showLogin('Incorrect password'); }
   } else if (f.id === 'settings') {
-    const body = Object.fromEntries(['educationRatePerCeHour', 'supervisionRatePerHour', 'sarPrice', 'priceRangeBuffer', 'schedulingUrl', 'contactUrl'].map((k) => [k, f[k].value]));
+    const body = Object.fromEntries(['educationRatePerCeHour', 'sarPrice', 'priceRangeBuffer', 'schedulingUrl', 'contactUrl'].map((k) => [k, f[k].value]));
     body.offerings = {};
     f.querySelectorAll('[data-offer]').forEach((c) => { const [p, r] = c.dataset.offer.split('.'); (body.offerings[p] ??= {})[r] = c.checked; });
     data.settings = await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });

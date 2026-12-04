@@ -1,9 +1,10 @@
 {
-  "_about": "NWIOI track catalog. Tier I · Core Program: a fixed package (99 CEUs + supervision for the credential + SAR). Tier II · À La Carte: individual courses, supervision and SAR. status 'approved' = shown to the public; 'draft' = preview only (signed-in admin or NWIOI_PREVIEW=1).",
-  "version": "2026-11-20-two-tier-preview",
+  "_about": "NWIOI track catalog. Sexuality Educator: comprehensive Core Program (99 education hours + 25 supervision hours + SAR). Sexuality Counselor and Sex Therapist: Education Core (99 education hours only); additional CEUs, SAR and supervision separate. À La Carte: individual courses (and SAR). Supervision is never priced in the estimator.",
+  "version": "2026-12-04-education-core",
   "tierNames": {
-    "core": "Tier I · Core Program",
-    "alaCarte": "Tier II · À La Carte"
+    "core": "Core Program",
+    "alaCarte": "À La Carte",
+    "educationCore": "Education Core"
   },
   "recommendation": {
     "modularWhenPriorSupervisionShareAtLeast": 0.2,
@@ -25,29 +26,38 @@
       "skillsExample": "For example, a training on sensate focus or on assessing and treating sexual pain.",
       "core": {
         "status": "approved",
-        "tuition": 8200,
+        "tuition": 3465,
         "ceus": 99,
-        "includesSar": true,
-        "curriculumMapping": null,
-        "_mappingNote": "Pending: map the course list to Core Knowledge and skills training hours (adding to 99) before setting curriculumMapping. Until then the calculator shows the 51-hour gap without a category split.",
-        "supervision": {
-          "individualHours": 26,
-          "groupHours": 24,
-          "groupSessions": 12,
-          "groupSessionHours": 2,
-          "description": "26 individual hours and 24 group hours in twelve two-hour sessions"
+        "includesSar": false,
+        "curriculumMapping": {
+          "core": 39,
+          "skills": 60,
+          "status": "confirmed",
+          "live": {
+            "core": null,
+            "skills": 30
+          },
+          "_note": "39 Core Knowledge CEUs + 30 asynchronous and 30 live Skills Training CEUs. Set live.core once it is confirmed how many of the 39 Core Knowledge hours are live."
         },
         "minMonths": 18,
         "lead": null,
         "highlights": [
-          "Live intensives plus self-paced coursework",
+          "Live and asynchronous coursework",
           "Faculty mentorship throughout"
         ],
         "links": {
           "enroll": "",
           "supervisors": "",
           "sampleWeekend": ""
-        }
+        },
+        "education": {
+          "coreKnowledge": 39,
+          "skillsAsync": 30,
+          "skillsLive": 30
+        },
+        "kind": "education",
+        "includesSupervision": false,
+        "supervisionNote": "NWIOI offers individual and group supervision with qualified supervisors. Supervision is available separately, and your specific needs can be discussed during your admissions consultation."
       },
       "alaCarte": {
         "ceuRate": {
@@ -56,12 +66,6 @@
         },
         "sar": {
           "price": 650,
-          "status": "approved"
-        },
-        "supervision": {
-          "individualRate": 195,
-          "groupSessionRate": 200,
-          "groupSessionHours": 3,
           "status": "approved"
         },
         "links": {
@@ -73,30 +77,38 @@
       "skillsExample": "For example, a training on counseling clients about sexual concerns or working with specific populations.",
       "core": {
         "status": "approved",
-        "tuition": 7450,
+        "tuition": 3465,
         "ceus": 99,
-        "includesSar": true,
-        "curriculumMapping": null,
-        "_mappingNote": "Pending: map the course list to Core Knowledge and skills training hours (adding to 99) before setting curriculumMapping. Until then the calculator shows the 51-hour gap without a category split.",
-        "supervision": {
-          "individualHours": 15,
-          "groupHours": 15,
-          "groupSessions": 5,
-          "groupSessionHours": 3,
-          "groupSize": 3,
-          "description": "15 individual hours and 15 group hours in five three-hour sessions with three supervisees"
+        "includesSar": false,
+        "curriculumMapping": {
+          "core": 39,
+          "skills": 60,
+          "status": "confirmed",
+          "live": {
+            "core": null,
+            "skills": 30
+          },
+          "_note": "39 Core Knowledge CEUs + 30 asynchronous and 30 live Skills Training CEUs. Set live.core once it is confirmed how many of the 39 Core Knowledge hours are live."
         },
         "minMonths": 12,
         "lead": null,
         "highlights": [
-          "Live intensives plus self-paced coursework",
+          "Live and asynchronous coursework",
           "Faculty mentorship throughout"
         ],
         "links": {
           "enroll": "",
           "supervisors": "",
           "sampleWeekend": ""
-        }
+        },
+        "education": {
+          "coreKnowledge": 39,
+          "skillsAsync": 30,
+          "skillsLive": 30
+        },
+        "kind": "education",
+        "includesSupervision": false,
+        "supervisionNote": "NWIOI offers individual and group supervision with qualified supervisors. Supervision is available separately, and your specific needs can be discussed during your admissions consultation."
       },
       "alaCarte": {
         "ceuRate": {
@@ -105,12 +117,6 @@
         },
         "sar": {
           "price": 650,
-          "status": "approved"
-        },
-        "supervision": {
-          "individualRate": 195,
-          "groupSessionRate": 200,
-          "groupSessionHours": 3,
           "status": "approved"
         },
         "links": {
@@ -128,11 +134,13 @@
         "curriculumMapping": {
           "core": 39,
           "skills": 60,
-          "status": "working",
-          "live": null,
-          "_note": "Working split confirmed for Sexuality Educator Core (39 Core Knowledge + 60 Sexuality Education Skills Training). Set live {core, skills} once the course list shows Core's live hours."
+          "status": "confirmed",
+          "live": {
+            "core": null,
+            "skills": 30
+          },
+          "_note": "39 Core Knowledge CEUs + 30 asynchronous and 30 live Skills Training CEUs. Set live.core once it is confirmed how many of the 39 Core Knowledge hours are live."
         },
-        "_mappingNote": "When confirmed, set {\"core\": <CKA hours>, \"skills\": <skills training hours>} that add up to 99. Until then, the calculator uses the 51-hour arithmetic gap and labels it a rough planning estimate.",
         "supervision": {
           "individualHours": 5,
           "groupHours": 20,
@@ -151,7 +159,14 @@
           "enroll": "",
           "supervisors": "",
           "sampleWeekend": ""
-        }
+        },
+        "education": {
+          "coreKnowledge": 39,
+          "skillsAsync": 30,
+          "skillsLive": 30
+        },
+        "kind": "comprehensive",
+        "includesSupervision": true
       },
       "alaCarte": {
         "ceuRate": {
@@ -160,12 +175,6 @@
         },
         "sar": {
           "price": 650,
-          "status": "approved"
-        },
-        "supervision": {
-          "individualRate": 195,
-          "groupSessionRate": 200,
-          "groupSessionHours": 3,
           "status": "approved"
         },
         "links": {

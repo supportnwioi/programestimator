@@ -16,104 +16,155 @@ const est = (path, input, opts = { preview: true }, catalog = DEFAULT_CATALOG) =
 // A full set of answers (recommendation ready).
 const full = (o = {}) => ({ core: 0, skills: 0, supervision: 0, sar: 'no', supervisionWhere: 'nwioi', ...o });
 
-test('catalog matches each credential’s AASECT ruleset; Core is 99 CEUs and always includes SAR', () => {
+test('catalog matches each credential’s AASECT ruleset; Education Core and comprehensive Core structures', () => {
   assert.deepEqual(validateCatalog(DEFAULT_CATALOG, R), []);
-  assert.deepEqual(PATHS.map((p) => { const b = benchmarks(R[p]); return [b.core, b.skills, b.supervision, b.minMonths]; }), [[90, 60, 50, 18], [90, 60, 30, 12], [90, 60, 25, 9]]);
+  assert.deepEqual(PATHS.map((p) => { const b = benchmarks(R[p]); return [b.core, b.skills, b.supervision, b.minMonths, b.coreLiveMin, b.skillsLiveMin, b.sarHours]; }),
+    [[90, 60, 50, 18, 15, 30, 14], [90, 60, 30, 12, 15, 30, 14], [90, 60, 25, 9, 15, 30, 14]]);
   for (const p of PATHS) {
     const c = DEFAULT_CATALOG.credentials[p].core;
-    assert.equal(c.ceus, 99);
-    assert.equal(c.includesSar, true);
+    assert.deepEqual([c.ceus, c.education.coreKnowledge, c.education.skillsAsync, c.education.skillsLive], [99, 39, 30, 30]);
+    assert.deepEqual([c.curriculumMapping.core, c.curriculumMapping.skills, c.curriculumMapping.live.skills], [39, 60, 30]);
+    assert.equal(DEFAULT_CATALOG.credentials[p].alaCarte.supervision, undefined, 'no supervision rates in the catalog');
   }
-  assert.deepEqual(DEFAULT_CATALOG.tierNames, { core: 'Tier I · Core Program', alaCarte: 'Tier II · À La Carte' });
-  assert.ok(!JSON.stringify(DEFAULT_CATALOG.credentials).includes('comprehensive'), '150-CEU Comprehensive package is gone');
+  assert.deepEqual(['sex_therapist', 'sexuality_counselor'].map((p) => { const c = DEFAULT_CATALOG.credentials[p].core; return [c.kind, c.tuition, c.includesSar, c.includesSupervision]; }), [['education', 3465, false, false], ['education', 3465, false, false]]);
+  const e = DEFAULT_CATALOG.credentials.sexuality_educator.core;
+  assert.deepEqual([e.kind, e.tuition, e.includesSar, e.includesSupervision, e.supervision.individualHours + e.supervision.groupHours], ['comprehensive', 6950, true, true, 25]);
 });
 
-test('validation catches packages that don’t fit the credential', () => {
+test('validation catches packages that don’t fit, and supervision rates in the public catalog', () => {
   const bad = structuredClone(DEFAULT_CATALOG);
   bad.credentials.sexuality_educator.core.supervision.groupHours = 24;
-  bad.credentials.sex_therapist.core.minMonths = 12;
-  bad.credentials.sexuality_counselor.core.includesSar = false;
-  bad.credentials.sexuality_counselor.core.curriculumMapping = { core: 60, skills: 30 };
+  bad.credentials.sexuality_counselor.core.education.skillsLive = 31;
+  bad.credentials.sex_therapist.alaCarte.supervision = { individualRate: 195 };
   const errors = validateCatalog(bad, R).join('\n');
   assert.match(errors, /sexuality_educator: supervision package is 29 hours; target is 25/);
-  assert.match(errors, /sex_therapist: minimum supervision period 12 months; AASECT requires 18/);
-  assert.match(errors, /sexuality_counselor: Core must include SAR/);
-  assert.match(errors, /sexuality_counselor: curriculum mapping 60 \+ 30 ≠ 99 CEUs/);
+  assert.match(errors, /sexuality_counselor: education breakdown doesn't add up to 99 hours/);
+  assert.match(errors, /sex_therapist: supervision rates must not be stored in the public catalog/);
 });
 
-test('Core tuition and pay in full for all three credentials, with each supervision package', () => {
-  const r = PATHS.map((p) => est(p, {}).tracks.core);
-  assert.deepEqual(r.map((t) => t.price.amount), [8200, 7450, 6950]);
-  assert.deepEqual(r.map((t) => t.price.display), ['$8,200', '$7,450', '$6,950']);
-  assert.deepEqual(r.map((t) => [t.price.payInFull.display, t.price.payInFull.percent]), [['$7,790.00', 5], ['$7,077.50', 5], ['$6,602.50', 5]]);
-  assert.deepEqual(r.map((t) => t.name), Array(3).fill('Tier I · Core Program'));
-  const sup = r.map((t) => t.included.find((x) => x.startsWith('Supervision')));
-  assert.match(sup[0], /26 individual hours and 24 group hours/);
-  assert.match(sup[1], /15 individual hours and 15 group hours/);
-  assert.match(sup[2], /Five individual hours .* and 20 group hours/);
-  for (const t of r) {
-    assert.ok(t.included.includes('99 CEUs of NWIOI coursework'));
-    assert.ok(t.included.includes('SAR included'));
+test('Education Core $3,465 for Counselor and Therapist; Educator comprehensive Core $6,950; payment options and Equity Scholarship', () => {
+  const want = {
+    sex_therapist: ['Education Core', '$3,465', ['$3,291.75', '$3,395.70', '$3,465.00'], '$3,291.75'],
+    sexuality_counselor: ['Education Core', '$3,465', ['$3,291.75', '$3,395.70', '$3,465.00'], '$3,291.75'],
+    sexuality_educator: ['Core Program', '$6,950', ['$6,602.50', '$6,811.00', '$6,950.00'], '$6,602.50'],
+  };
+  for (const p of PATHS) {
+    const r = est(p, {}, { preview: false });
+    assert.deepEqual([r.tracks.core.name, r.tracks.core.price.display, r.tracks.core.paymentOptions.map((o) => o.totalDisplay), r.scholarship.plan.totalDisplay], want[p], p);
+    for (const x of [...r.tracks.core.paymentOptions.filter((o) => o.monthly), { ...r.scholarship.plan, months: 24 }]) {
+      assert.equal(Math.round(x.monthly * 100) * (x.months - 1) + Math.round(x.final * 100), Math.round(x.total * 100), `${p} ${x.months} payments add up exactly`);
+    }
   }
-  assert.match(est('sexuality_educator', {}).tracks.core.lead, /^Design and deliver a sexuality education program/);
+  const t = est('sex_therapist', {});
+  assert.deepEqual(t.tracks.core.paymentOptions.filter((o) => o.monthly).map((o) => [o.monthlyDisplay, o.finalDisplay]), [['$282.98', '$282.92'], ['$192.50', null]]);
+  assert.match(t.tracks.core.keyLine, /99 education hours\. Supervision and SAR available separately/);
+  assert.ok(t.tracks.core.included.includes('30 live Sex Therapy Skills Training CEUs'));
+  assert.equal(t.tracks.core.supervisionNote, 'NWIOI offers individual and group supervision with qualified supervisors. Supervision is available separately, and your specific needs can be discussed during your admissions consultation.');
+  const e = est('sexuality_educator', {});
+  assert.match(e.tracks.core.keyLine, /99 education hours, 25 supervision hours, and SAR included/);
+  assert.equal(e.tracks.core.supervisionNote, null);
 });
 
-test('Core always includes SAR: tuition is the same whatever the SAR, supervision or prior answers', () => {
-  const amounts = [{}, full({ sar: 'yes' }), full({ sar: 'no' }), full({ sar: 'unsure' }), full({ core: 90, skills: 60, supervision: 50 })]
-    .map((i) => est('sex_therapist', i).tracks.core.price.amount);
-  assert.deepEqual([...new Set(amounts)], [8200]);
-  assert.match(est('sex_therapist', full({ sar: 'yes' })).notes.join(' '), /SAR is included in Core either way, and Core tuition stays the same/);
+test('prior education never changes tuition or payment math', () => {
+  for (const p of PATHS) {
+    const base = est(p, {});
+    const key = JSON.stringify([base.tracks.core.price, base.tracks.core.paymentOptions, base.scholarship.plan]);
+    for (const i of [{ core: 90, skills: 60 }, { college: { answer: 'yes', unit: 'credits', amount: 9 }, ce: { answer: 'yes', aasect: 20 } }, { total: 150, sar: 'yes', supervision: 30 }]) {
+      const e = est(p, i);
+      assert.equal(JSON.stringify([e.tracks.core.price, e.tracks.core.paymentOptions, e.scholarship.plan]), key, p);
+    }
+  }
 });
 
-test('what may still be needed after Core: a range from hour totals; Educator mapped 39 + 60, Therapist and Counselor pending', () => {
-  // No prior education: the starting gap.
+test('supervision: completed and outstanding hours tracked, never priced or totaled', () => {
+  const t = est('sex_therapist', { supervision: 10, alaCarte: { individualHours: 5, groupSessions: 3 } });
+  assert.deepEqual([t.supervision.required, t.supervision.individualMin, t.supervision.completed, t.supervision.remaining, t.supervision.included], [50, 25, 10, 40, false]);
+  assert.match(t.supervision.note, /Supervision is available separately/);
+  const json = JSON.stringify(t);
+  for (const leak of ['195', '"200', '185', 'individualRate', 'groupSessionRate', 'supervisionRate']) assert.ok(!json.includes(leak), `payload leaks ${leak}`);
+  assert.ok(!t.tracks.alaCarte.items.some((x) => /supervision/i.test(x)), 'no supervision line items');
+  assert.equal(est('sexuality_counselor', { supervision: 40 }).supervision.remaining, 0);
+  const e = est('sexuality_educator', { supervision: 5 });
+  assert.deepEqual([e.supervision.included, e.supervision.remaining], [true, 20]);
+  assert.match(e.supervision.packageDescription, /Five individual hours/);
+});
+
+test('Estimated Educational Investment: no, partial and substantial prior education; savings never deducted twice', () => {
+  // No prior education: Education Core + 51 hours + SAR = individual courses + SAR.
+  const none = est('sexuality_counselor', { core: 0, skills: 0, sar: 'no' }).investment;
+  assert.equal(none.title, 'Estimated Educational Investment');
+  assert.match(none.excludes, /Excludes supervision and other external certification expenses/);
+  assert.deepEqual([none.core.totalMinDisplay, none.core.totalMaxDisplay, none.alaCarte.totalDisplay, none.recommended], ['$5,900', '$5,900', '$5,900', 'core']);
+  // Partial: 20 Core Knowledge hours. Core range 31–51 extra hours; À La Carte 130 hours.
+  const part = est('sexuality_counselor', { core: 20, skills: 0, sar: 'unsure' });
+  assert.deepEqual([part.investment.core.additionalMin, part.investment.core.additionalMax, part.investment.core.totalMinDisplay, part.investment.core.totalMaxDisplay], [31, 51, '$4,550', '$5,250']);
+  assert.deepEqual([part.investment.alaCarte.hours, part.investment.alaCarte.totalDisplay, part.investment.sar.status], [130, '$4,550', 'optional']);
+  assert.equal(part.recommended, null, 'depends on which topics overlap');
+  assert.match(part.reasons[0], /curriculum review will show which path saves more/);
+  // Substantial: 70 + 45. Individual courses avoid paying again for overlapping hours.
+  const sub = est('sex_therapist', { core: 70, skills: 45, sar: 'yes' });
+  assert.deepEqual([sub.recommended, sub.overlapRange, sub.investment.alaCarte.totalDisplay, sub.investment.core.totalMinDisplay], ['alaCarte', [64, 84], '$1,225', '$3,465']);
+  // Savings are informational: totals already use the reduced hours, so subtracting savings again would be wrong.
+  assert.equal(sub.prior.potentialSavings.display, '$4,025');
+  assert.equal(sub.investment.alaCarte.total, (150 - 115) * 35, 'À La Carte total = remaining hours × $35, with no second deduction');
+  assert.equal(part.investment.core.totalMin, 3465 + 31 * 35, 'Core total = tuition + remaining hours × $35');
+  // Educator: comprehensive Core includes SAR; recommended once answered.
+  const ed = est('sexuality_educator', { core: 20, skills: 0, sar: 'no' });
+  assert.deepEqual([ed.investment.sar.status, ed.investment.core.totalMinDisplay, ed.recommended], ['included', '$8,035', 'core']);
+  assert.match(ed.investment.excludes, /Includes education, supervision and SAR/);
+});
+
+test('remaining synchronous (live) training', () => {
+  const t = est('sex_therapist', { core: 30, skills: 20, liveCore: 10, liveSkills: 12 });
+  assert.deepEqual([t.live.core.required, t.live.core.coreProvides, t.live.core.remainingWithCore, t.live.core.remainingWithout], [15, null, null, 5]);
+  assert.deepEqual([t.live.skills.required, t.live.skills.coreProvides, t.live.skills.remainingWithCore, t.live.skills.remainingWithout], [30, 30, 0, 18]);
+});
+
+test('what may still be needed after Core: by category, best case to full gap, overlap counted once', () => {
   const start = PATHS.map((p) => est(p, {}).prior.afterCore);
-  assert.deepEqual(start.map((a) => [a.status, a.min, a.max, a.costMin]), [['pending', 51, 51, '$1,785'], ['pending', 51, 51, '$1,785'], ['mapped', 51, 51, '$1,785']]);
-  assert.deepEqual([start[2].coveredCore, start[2].coveredSkills, start[2].gapCore, start[2].gapSkills], [39, 60, 51, 0]);
-  assert.deepEqual(start.map((a) => a.combinedMin), ['$9,985', '$9,235', '$8,735']);
-  // Educator, 20 prior Core Knowledge hours: 31–51 hours, $1,085–$1,785.
-  const e20 = est('sexuality_educator', { core: 20, skills: 0 }).prior.afterCore;
+  assert.deepEqual(start.map((a) => [a.status, a.gapCore, a.gapSkills, a.min, a.max, a.costMin]), Array(3).fill(['mapped', 51, 0, 51, 51, '$1,785']));
+  const e20 = est('sexuality_counselor', { core: 20, skills: 0 }).prior.afterCore;
   assert.deepEqual([e20.min, e20.max, e20.upTo, e20.costMin, e20.costMax], [31, 51, 20, '$1,085', '$1,785']);
-  // Skills hours can't reduce the Educator gap: Core already covers all 60.
-  const sk = est('sexuality_educator', { core: 0, skills: 40 }).prior.afterCore;
-  assert.deepEqual([sk.min, sk.max], [51, 51]);
-  // Self-reported hours may repeat topics or not qualify: the full gap stays the upper end.
-  const e60 = est('sexuality_educator', { core: 60, skills: 10 }).prior.afterCore;
-  assert.deepEqual([e60.min, e60.max], [0, 51]);
+  assert.deepEqual([est('sex_therapist', { core: 0, skills: 40 }).prior.afterCore.min, est('sex_therapist', { core: 0, skills: 40 }).prior.afterCore.max], [51, 51], 'skills hours never fill the Core Knowledge gap');
   const big = est('sexuality_counselor', { total: 106 }).prior.afterCore;
-  assert.deepEqual([big.min, big.max, big.costMax], [0, 51, '$1,785'], '106 hours alone guarantee no reduction');
-  // Rough totals: "up to" and a range, never a single promise.
-  const tot = est('sexuality_educator', { total: 20 }).prior.afterCore;
-  assert.deepEqual([tot.basis, tot.min, tot.max, tot.upTo], ['total', 31, 51, 20]);
-  const pend = est('sex_therapist', { core: 15, skills: 10 }).prior.afterCore;
-  assert.deepEqual([pend.status, pend.min, pend.max, pend.upTo, pend.costMin, pend.costMax], ['pending', 26, 51, 25, '$910', '$1,785']);
-  // Prior education never changes Core tuition.
-  assert.equal(est('sexuality_educator', { core: 60, skills: 10 }).tracks.core.price.amount, 6950);
-  assert.equal(est('sex_therapist', { core: 15, skills: 10 }, { preview: false }).prior.priorSavings.display, '$875', 'planning rate approved: shows publicly');
+  assert.deepEqual([big.min, big.max], [0, 51], 'a rough total guarantees no reduction');
+  const over = est('sex_therapist', { core: 90, skills: 60 }).prior;
+  assert.deepEqual([over.reported, over.counted, over.overlap, over.remaining], [150, 51, 99, 0], 'overlap counted once');
 });
 
-test('outside coursework: CEUs taken elsewhere leave NWIOI tuition unchanged and add the cost the visitor enters', () => {
-  const noCost = est('sex_therapist', { core: 15, skills: 10, additional: { nwioiCeus: 10 } }).prior;
-  assert.deepEqual([noCost.nwioiAdditionalCeus, noCost.outsideCeus, noCost.additional.display, noCost.outsideCost], [10, 16, '$350', null]);
-  assert.deepEqual([noCost.combined.display, noCost.combined.complete], ['$8,550', false]);
-  const withCost = est('sex_therapist', { core: 15, skills: 10, additional: { nwioiCeus: 0, outsideCost: 1200 } }).prior;
-  assert.deepEqual([withCost.additional.amount, withCost.outsideCost, withCost.combined.display, withCost.combined.complete], [0, 1200, '$9,400', true]);
-  assert.equal(est('sex_therapist', { core: 15, skills: 10, additional: { nwioiCeus: 0, outsideCost: 1200 } }).tracks.core.price.amount, 8200);
+test('À La Carte: courses and SAR only; one total; quantities only', () => {
+  const r = est('sex_therapist', { core: 15, skills: 10, alaCarte: { sar: true } });
+  assert.deepEqual([r.tracks.alaCarte.price.display, r.tracks.alaCarte.items], ['$5,025', ['75 Core Knowledge CEUs', '50 Sex Therapy Skills Training CEUs', 'SAR (Sexuality Attitude Reassessment)']]);
+  assert.ok(r.tracks.alaCarte.notes.includes('Supervision is available separately and isn’t included in this estimate.'));
+  assert.equal(est('sex_therapist', { core: 15, skills: 10, sar: 'no' }).tracks.alaCarte.price.display, '$4,375', 'SAR only when ticked');
 });
 
-test('overlapping coursework counts once (rough gap and with a curriculum mapping)', () => {
-  const big = est('sex_therapist', { core: 90, skills: 60 }).prior;
-  assert.deepEqual([big.reported, big.counted, big.overlap, big.remaining], [150, 51, 99, 0]);
-  assert.equal(big.combined.display, '$8,200');
-  // Hypothetical mapping: Core covers 60 core + 39 skills hours.
-  const b = benchmarks(R.sex_therapist);
-  const core = { ceus: 99, curriculumMapping: { core: 60, skills: 39 } };
-  const h = (n) => ({ state: 'hours', hours: n });
-  const m = priorCoverage(b, core, h(40), h(5));
-  // Core gap 30 is filled by 30 of the 40 core hours (10 overlap); skills gap 21 minus 5 → 16 still needed.
-  assert.deepEqual([m.rough, m.counted, m.overlap, m.remaining, m.remainingCore, m.remainingSkills], [false, 35, 10, 16, 0, 16]);
-  // Extra core hours never fill a skills gap.
-  assert.equal(priorCoverage(b, core, h(90), h(0)).remainingSkills, 21);
+test('recommendation from rough totals and categories', () => {
+  const rec = (i) => est('sexuality_counselor', i).recommended;
+  assert.equal(rec({ total: 0 }), 'core');
+  assert.equal(rec({ total: 20 }), null);
+  assert.equal(rec({ total: 120 }), 'alaCarte');
+  assert.equal(rec({ core: 51, skills: 5 }), 'alaCarte', 'any prior skills hours overlap the Education Core');
+  assert.equal(rec({}), null, 'no answers, no recommendation');
+});
+
+test('drafts are hidden publicly', () => {
+  const cat = structuredClone(DEFAULT_CATALOG);
+  cat.credentials.sexuality_counselor.core.status = 'draft';
+  const d = est('sexuality_counselor', { core: 10, skills: 0 }, { preview: false }, cat);
+  assert.equal(d.tracks.core.price.confirmText, 'Confirm Education Core tuition with admissions');
+  assert.deepEqual([d.tracks.core.paymentOptions, d.scholarship.plan, d.investment.core], [[], null, null]);
+  assert.ok(!JSON.stringify(d).includes('3,465'));
+});
+
+test('next steps: Review my prior training, Book a free admissions call, Ask about the Equity Scholarship', () => {
+  const links = { booking: 'https://student.nwioi.com/inquire', calendar: 'https://calendar.app.google/Ev9VQzLrNqJphaKt5' };
+  const r = est('sex_therapist', { core: 10, skills: 0 }, { preview: false, links });
+  assert.deepEqual([r.tracks.core.cta.label, r.tracks.core.cta.link.url], ['Review my prior training', links.booking]);
+  assert.equal(r.calendar.url, links.calendar);
+  assert.equal(r.tracks.alaCarte.secondary.label, 'Book a free admissions call');
+  assert.equal(r.tracks.alaCarte.secondary.link.url, links.calendar);
+  assert.equal(r.scholarship.inquiry.url, links.booking);
 });
 
 test('unknown answers stay unresolved; no additional or combined cost is guessed', () => {
@@ -122,45 +173,6 @@ test('unknown answers stay unresolved; no additional or combined cost is guessed
   assert.equal(u.additional, undefined);
   assert.equal(u.combined, undefined);
   assert.equal(est('sex_therapist', {}).prior.state, 'unresolved');
-});
-
-test('“Recommended for you” only once the answers support it', () => {
-  const none = est('sex_therapist', {});
-  assert.deepEqual([none.recommended, none.startingPoint, none.reasons.length], [null, 'core', 0]);
-  assert.equal(est('sex_therapist', { core: 10, skills: 0, supervision: 0, sar: 'no' }).recommended, null);
-  assert.equal(est('sex_therapist', full()).recommended, 'core');
-  assert.equal(est('sex_therapist', full({ supervision: 20 })).recommended, 'alaCarte');
-  assert.equal(est('sex_therapist', { supervisionWhere: 'outside' }).recommended, 'alaCarte');
-});
-
-test('À La Carte: one total; quantities only; no unit prices or line amounts in the payload', () => {
-  // SAR answered "No" but not ticked: not in the total.
-  const untick = est('sex_therapist', full({ core: 15, skills: 10 })).tracks.alaCarte;
-  assert.deepEqual([untick.price.display, untick.items.some((x) => x.startsWith('SAR')), untick.sarOffer], ['$11,045', false, 'Add SAR']);
-  // Reported scenario: 10 + 11 CEUs still needed, supervision done, SAR "No" → courses only.
-  const reported = est('sex_therapist', full({ core: 80, skills: 49, supervision: 50 })).tracks.alaCarte;
-  assert.deepEqual([reported.price.display, reported.items], ['$735', ['10 Core Knowledge CEUs', '11 Sex Therapy Skills Training CEUs']]);
-  const r = est('sex_therapist', full({ core: 15, skills: 10, alaCarte: { sar: true } }));
-  const a = r.tracks.alaCarte;
-  assert.equal(a.name, 'Tier II · À La Carte');
-  assert.deepEqual([a.price.display, a.price.complete], ['$11,695', true]);
-  assert.deepEqual(a.items, ['75 Core Knowledge CEUs', '50 Sex Therapy Skills Training CEUs', 'SAR (Sexuality Attitude Reassessment)', '26 hours of individual supervision', '8 group supervision sessions, 3 hours each']);
-  const json = JSON.stringify(a);
-  for (const leak of ['$195', '$200', '$650', '2,625', '5,070', '1,600', '"amount":35']) assert.ok(!json.includes(leak), `À La Carte payload leaks ${leak}`);
-  assert.ok(!('lines' in a) && !('subtotal' in a));
-});
-
-test('À La Carte includes SAR and NWIOI supervision only when selected; outside supervision is paid separately', () => {
-  const yes = est('sex_therapist', full({ core: 90, skills: 60, sar: 'yes', supervision: 50 })).tracks.alaCarte;
-  assert.deepEqual([yes.items, yes.price.amount, yes.sarOffer], [[], 0, null]);
-  const unsure = est('sex_therapist', full({ core: 90, skills: 60, supervision: 50, sar: 'unsure' })).tracks.alaCarte;
-  assert.equal(unsure.sarOffer, 'Add SAR if needed');
-  assert.ok(!unsure.items.some((x) => x.startsWith('SAR')));
-  const added = est('sex_therapist', full({ core: 90, skills: 60, supervision: 50, sar: 'unsure', alaCarte: { sar: true } })).tracks.alaCarte;
-  assert.deepEqual(added.items, ['SAR (Sexuality Attitude Reassessment)']);
-  const out = est('sex_therapist', full({ core: 90, skills: 60, supervisionWhere: 'outside' })).tracks.alaCarte;
-  assert.ok(out.notes.includes('You’ll pay your outside supervisor separately.'));
-  assert.ok(!out.items.some((x) => /supervision/.test(x)));
 });
 
 test('À La Carte coursework: category gaps after prior coursework, at the CEU rate; unknowns unresolved', () => {
@@ -178,18 +190,6 @@ test('À La Carte coursework: category gaps after prior coursework, at the CEU r
   // Supervision is optional: not counted until NWIOI supervision is chosen.
   const noWhere = est('sex_therapist', { core: 60, skills: 29, supervision: 0 }).tracks.alaCarte;
   assert.deepEqual([noWhere.price.display, noWhere.price.complete], ['$2,135', true]);
-});
-
-test('a rough total never assigns categories or estimates what can be skipped; categories override it', () => {
-  const t = est('sex_therapist', { total: 25 }).prior;
-  assert.deepEqual([t.state, t.basis, t.covered, t.days, t.remaining, t.additional, t.combined], ['rough', 'total', 25, 3, null, undefined, undefined]);
-  assert.equal(est('sex_therapist', { total: 25 }).tracks.alaCarte.coursework.state, 'unresolved');
-  assert.equal(est('sex_therapist', { total: 500 }).prior.covered, 150, 'capped at the coursework requirement');
-  assert.equal(est('sex_therapist', { total: 5 }).prior.days, 0);
-  assert.deepEqual([est('sex_therapist', { total: 'unsure' }).prior.state, est('sex_therapist', { total: 'unsure' }).prior.unsure], ['unresolved', true]);
-  const both = est('sex_therapist', { total: 40, core: 30, skills: 5 }).prior;
-  assert.deepEqual([both.basis, both.covered, both.unassigned, both.remaining], ['categories', 35, 5, 16], 'unknown-category hours stay unassigned');
-  for (const total of [0, 25, 150]) assert.equal(est('sex_therapist', { total }).tracks.core.price.amount, 8200, 'Core tuition fixed');
 });
 
 test('where prior learning came from: semester credits × 15; AASECT CE hour for hour; other CE half; unsure CE pending', () => {
@@ -212,74 +212,6 @@ test('where prior learning came from: semester credits × 15; AASECT CE hour for
   assert.deepEqual([live.core.hours, live.core.min, live.skills.hours, live.skills.min], [10, 15, 40, 30]);
 });
 
-test('package savings only when both totals cover the same components and quantities', () => {
-  const s = PATHS.map((p) => est(p, {}).savings);
-  assert.deepEqual([s[0].display, s[0].separately], ['$2,585', '$10,785']);
-  assert.deepEqual(s[0].items, ['99 CEUs', '26 hours of individual supervision', '8 group supervision sessions, 3 hours each (24 group hours)', 'SAR']);
-  assert.equal(s[1].display, '$590');
-  assert.equal(s[2], null, 'Educator’s 20 group hours don’t divide into 3-hour sessions, so no savings figure');
-});
-
-test('approved Core tuition, payment options and À La Carte show publicly; anything set back to draft is hidden', () => {
-  const pub = est('sex_therapist', full({ core: 15, skills: 10 }), { preview: false });
-  assert.deepEqual([pub.tracks.core.price.display, pub.tracks.core.price.draft, pub.tracks.core.price.payInFull.display], ['$8,200', false, '$7,790.00']);
-  assert.deepEqual(pub.tracks.core.paymentOptions.map((o) => o.totalDisplay), ['$7,790.00', '$8,036.00', '$8,200.00']);
-  assert.equal(pub.tracks.alaCarte.price.display, '$11,045', 'courses + NWIOI supervision');
-  assert.equal(pub.prior.combined.display, '$9,110');
-  assert.equal(pub.scholarship.plan.totalDisplay, '$7,790.00');
-  for (const leak of ['$195', '$650']) assert.ok(!JSON.stringify(pub).includes(leak), `public payload leaks ${leak}`);
-  const cat = structuredClone(DEFAULT_CATALOG);
-  cat.credentials.sexuality_educator.core.status = 'draft';
-  const d = est('sexuality_educator', {}, { preview: false }, cat);
-  assert.equal(d.tracks.core.price.confirmText, 'Confirm Core tuition with admissions');
-  assert.deepEqual(d.tracks.core.paymentOptions, []);
-  assert.equal(d.scholarship.plan, null);
-  assert.ok(!JSON.stringify(d).includes('6,950'));
-});
-
-test('after Core vs À La Carte only: 51-hour starting gap ($1,785) vs the standalone estimate (61 hours, $2,135)', () => {
-  const none = est('sex_therapist', { core: 0, skills: 0 });
-  assert.deepEqual([none.prior.gapBeforePrior, none.prior.gapCost, none.prior.remaining, none.prior.additional.display], [51, '$1,785', 51, '$1,785']);
-  const r = est('sex_therapist', { core: 60, skills: 29 });
-  assert.deepEqual([r.tracks.alaCarte.coursework.basis, r.tracks.alaCarte.coursework.remaining, r.tracks.alaCarte.coursework.cost.display, r.tracks.alaCarte.coursework.cost.rate], ['standalone', 61, '$2,135', '$35']);
-  assert.equal(r.prior.remaining, 0, 'after Core (rough, no mapping)');
-  // With a curriculum mapping, prior coursework only reduces the gap where it covers what Core leaves open.
-  const cat = structuredClone(DEFAULT_CATALOG);
-  cat.credentials.sex_therapist.core.curriculumMapping = { core: 60, skills: 39 };
-  const m = est('sex_therapist', { core: 40, skills: 5 }, { preview: true }, cat).prior;
-  assert.deepEqual([m.gapCore, m.gapSkills, m.remainingCore, m.remainingSkills, m.remaining, m.additional.display, m.overlap], [30, 21, 0, 16, 16, '$560', 10]);
-  const allCore = est('sex_therapist', { core: 90, skills: 0 }, { preview: true }, cat).prior;
-  assert.deepEqual([allCore.remainingCore, allCore.remainingSkills], [0, 21], 'extra core hours never close the skills gap');
-});
-
-test('Core payment options: 5% / 2% / standard; monthly to the cent with the final payment adjusted; no fees', () => {
-  const want = {
-    sex_therapist: ['$7,790.00', '$8,036.00', '$8,200.00', '$7,790.00'],
-    sexuality_counselor: ['$7,077.50', '$7,301.00', '$7,450.00', '$7,077.50'],
-    sexuality_educator: ['$6,602.50', '$6,811.00', '$6,950.00', '$6,602.50'],
-  };
-  for (const p of PATHS) {
-    const r = est(p, {});
-    const o = r.tracks.core.paymentOptions;
-    assert.deepEqual(o.map((x) => [x.key, x.months, x.discountPercent]), [['full', 1, 5], ['m12', 12, 2], ['m18', 18, 0]]);
-    assert.deepEqual([...o.map((x) => x.totalDisplay), r.scholarship.plan.totalDisplay], want[p], p);
-    for (const x of [...o.filter((y) => y.monthly), { ...r.scholarship.plan, months: 24 }]) {
-      const sumCents = Math.round(x.monthly * 100) * (x.months - 1) + Math.round(x.final * 100);
-      assert.equal(sumCents, Math.round(x.total * 100), `${p} ${x.months} payments add up exactly`);
-      assert.ok(Math.abs(x.final - x.monthly) < 0.01 * x.months, 'final payment only absorbs rounding');
-    }
-  }
-  const t = est('sex_therapist', {});
-  assert.deepEqual(t.tracks.core.paymentOptions.filter((o) => o.monthly).map((o) => [o.monthlyDisplay, o.finalDisplay]), [['$669.67', '$669.63'], ['$455.56', '$455.48']]);
-  assert.deepEqual([t.scholarship.plan.monthlyDisplay, t.scholarship.plan.finalDisplay], ['$324.58', '$324.66']);
-  // Prior education never changes tuition or payment math.
-  const base = JSON.stringify([t.tracks.core.price, t.tracks.core.paymentOptions, t.scholarship.plan]);
-  for (const i of [{ core: 90, skills: 60 }, { college: { answer: 'yes', unit: 'credits', amount: 9 }, ce: { answer: 'yes', aasect: 20 } }, { total: 150 }]) {
-    const e = est('sex_therapist', i);
-    assert.equal(JSON.stringify([e.tracks.core.price, e.tracks.core.paymentOptions, e.scholarship.plan]), base);
-  }
-});
-
 test('Equity Scholarship: seat count only from a verified admissions record', () => {
   assert.equal(est('sex_therapist', {}).scholarship.seats, null);
   assert.equal(est('sex_therapist', {}).scholarship.seatsPerYear, 2);
@@ -291,18 +223,6 @@ test('Equity Scholarship: seat count only from a verified admissions record', ()
   // Asking or calculating never changes the record.
   est('sex_therapist', { core: 10 }, { preview: true }, cat);
   assert.equal(cat.equityScholarship.verifiedSeats.remaining, 1);
-});
-
-test('next steps: Inquire About Training, the course library, and admissions for equity questions', () => {
-  const links = { booking: 'https://calendar.nwioi-test.org/admissions' };
-  const cat = structuredClone(DEFAULT_CATALOG);
-  cat.library.url = 'https://nwioi-test.org/library';
-  const r = est('sex_therapist', full(), { preview: true, links }, cat);
-  assert.deepEqual([r.tracks.core.cta.label, r.tracks.core.cta.link.url], ['Inquire About Training', links.booking]);
-  assert.deepEqual([r.tracks.core.secondary.label, r.tracks.core.secondary.link.url], ['Explore the NWIOI course library', 'https://nwioi-test.org/library']);
-  assert.equal(r.prior.libraryNote, 'Additional NWIOI courses depend on current availability.');
-  assert.equal(r.tracks.alaCarte.secondary.label, 'Inquire About Training');
-  assert.equal(r.scholarship.equity.url, links.booking);
 });
 
 test('placeholder links are never shown publicly', () => {

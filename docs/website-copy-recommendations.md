@@ -48,8 +48,8 @@ Next to any combined estimate:
 
 | Credential | Core tuition | Pay in full (5% off) | 12 monthly (2% off) | 18 monthly (standard) | Equity Scholarship (5% off, up to 24 monthly) |
 |---|---:|---:|---:|---:|---:|
-| Sex Therapist | $8,200 | $7,790.00 | $8,036.00 ($669.67/mo) | $8,200.00 ($455.56/mo) | $7,790.00 ($324.58/mo) |
-| Sexuality Counselor | $7,450 | $7,077.50 | $7,301.00 ($608.42/mo) | $7,450.00 ($413.89/mo) | $7,077.50 ($294.90/mo) |
+| Sex Therapist (Education Core) | $3,465 | $3,291.75 | $3,395.70 ($282.98/mo) | $3,465.00 ($192.50/mo) | $3,291.75 ($137.16/mo) |
+| Sexuality Counselor (Education Core) | $3,465 | $3,291.75 | $3,395.70 ($282.98/mo) | $3,465.00 ($192.50/mo) | $3,291.75 ($137.16/mo) |
 | Sexuality Educator | $6,950 | $6,602.50 | $6,811.00 ($567.58/mo) | $6,950.00 ($386.11/mo) | $6,602.50 ($275.10/mo) |
 
 Monthly amounts are rounded to the cent, and the final payment absorbs the rounding so the payments add up to the exact total. There are no installment fees, and the payment options apply to Core tuition only.
@@ -66,7 +66,7 @@ For Sexuality Educators, add:
 > **Tier II · À La Carte**
 > Choose individual courses, supervision, or SAR as you need them. Work with an NWIOI supervisor, or with an outside supervisor whom you pay separately. **[See my tuition & how my training counts]** to get one estimated NWIOI total for what you'd buy.
 
-**Current site prices.** The current site lists À La Carte unit prices: $195/hour individual supervision and $200 per 3-hour group session. The calculator deliberately hides unit prices. Decide whether the website should keep showing them, since visitors could rebuild the calculator's math from them.
+**Supervision prices.** Don't publish supervision rates. The current site lists $195/hour individual and $200 per group session. Remove these and use: “NWIOI offers individual and group supervision with qualified supervisors. Supervision is available separately, and your specific needs can be discussed during your admissions consultation.”
 
 ## Compare Certification Tracks page
 
@@ -109,7 +109,7 @@ Use **Inquire About Training** → `https://student.nwioi.com/inquire` everywher
 
 ## To confirm before publishing
 
-1. **Prices.** Core tuition ($8,200 / $7,450 / $6,950), payment options, the Equity Scholarship terms, the $35/CEU planning rate and the À La Carte rates are all approved in `config/tracks.json`. The Educator price assumes Kristen places NWIOI Sexuality Educator Core students in her existing supervision groups: five one-hour individual sessions and ten two-hour group sessions (confirmed).
+1. **Prices.** Sexuality Educator Core Program $6,950 (education, supervision and SAR). Sexuality Counselor and Sex Therapist Education Core $3,465 (99 education hours; additional CEUs $35/hour; SAR $650; supervision separate and unpriced). Payment options and Equity Scholarship apply to package tuition.
 2. **Curriculum mapping.** For each credential, how the 99 Core CEUs split between CKAs and skills training. Until it's set, the calculator uses the 51-hour gap and labels it a rough planning estimate.
 3. **Course library URL.** `library.url` is empty, so "Explore the NWIOI course library" shows "link coming soon".
 4. **Booking, enrollment, supervisors and sample-weekend links.** These are placeholders or empty.

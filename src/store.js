@@ -21,10 +21,11 @@ export function writeJson(file, value) {
 
 export const DEFAULT_SETTINGS = {
   educationRatePerCeHour: 35,
-  supervisionRatePerHour: 185,
   sarPrice: 650,
   priceRangeBuffer: 500,
   schedulingUrl: 'https://student.nwioi.com/inquire',
+  // Free admissions call booking (the admissions calendar linked from www.nwioi.com/nwioi-application).
+  calendarUrl: 'https://calendar.app.google/Ev9VQzLrNqJphaKt5',
   contactUrl: 'mailto:admissions@example.org?subject=Question%20about%20my%20NWIOI%20estimate',
   offerings: {
     sex_therapist: { core: true, training: true, supervision: true, sar: true },

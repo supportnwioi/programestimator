@@ -163,17 +163,20 @@ test('price range: ±buffer with $0 floor; public estimate exposes no rates', ()
   // Supervision: 49 hours remaining is too much for this test; use a near-complete record.
   sup.individualHours = 49;
   const est2 = runEstimate(ST, intake, SETTINGS);
-  assert.equal(est2.price.amount, 185); // 1 supervision hour
-  assert.deepEqual(est2.price.range, { low: 0, high: 685 });
-  assert.equal(est2.public.range.display, '$0–$685');
+  // 1 supervision hour remains: tracked in the checklist but never priced.
+  assert.equal(est2.price.amount, 0);
+  assert.ok(!est2.price.lines.some((l) => l.kind === 'supervision'), 'supervision is never priced');
+  assert.ok(est2.public.checklist.some((c) => /^Supervision — 1 hour/.test(c.text)), 'supervision still tracked');
+  assert.deepEqual(est2.price.range, { low: 0, high: 500 });
+  assert.equal(est2.public.range.display, '$0–$500');
   const json = JSON.stringify(est2.public) + JSON.stringify(est.public);
   for (const leak of ['185', '"rate"', '"amount"', '"lines"', 'educationRate', 'supervisionRate', 'sarPrice']) assert.ok(!json.includes(leak), `public output leaks ${leak}`);
 });
 
 test('spec example: $6,000 calculated shows $5,500–$6,500', () => {
   // Remaining: core 20, training 12, supervision 15 hours, SAR outstanding.
-  // 32 * 35 = 1120; 15 * 185 = 2775; total 3895 + SAR. Choose SAR price to hit 6000.
-  const settings = { ...SETTINGS, sarPrice: 6000 - 1120 - 2775 };
+  // 32 * 35 = 1120 + SAR (supervision is tracked, never priced). Choose SAR price to hit 6000.
+  const settings = { ...SETTINGS, sarPrice: 6000 - 1120 };
   const coreAllocs = CKA.map((a, i) => core(a, i < 16 ? (i < 15 ? 4.4 : 4) : 0)); // 15*4.4 + 4 = 70; Q short by 3
   const trainAllocs = ['A', 'B', 'C', 'D', 'E', 'F'].map((a) => tr(a, 8)); // 48 -> 12 left
   const intake = {

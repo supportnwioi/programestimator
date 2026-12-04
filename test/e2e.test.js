@@ -244,14 +244,14 @@ test('Sexuality Educator — upload only; share documents with separate permissi
   assert.equal(r.items.at(-1), 'SAR — Appears complete');
   assert.match(r.items[0], /^Core knowledge — 90 hours/);
 
-  // Now a nearly complete educator: only 1 supervision hour left -> lower bound floors at $0.
+  // Now a nearly complete educator: only 1 supervision hour left (tracked, never priced) -> $0 floor.
   await page.click('button[data-action="go"][data-step="review"]');
   await addGrid(page, 'Core knowledge', Object.fromEntries('ABCDEFGHIJKLMNOPQ'.split('').map((a) => [a, 6])));
   await addGrid(page, 'Sexuality education skills training', { A: 12, B: 12, C: 12, D: 12, E: 12 });
   await addSupervision(page, 'Educator Supervisor', 5, 19);
   r = await results(page);
   await shot(page, '5-se-results-floor');
-  assert.equal(r.range, '$0–$685');
+  assert.equal(r.range, '$0–$500', 'supervision is tracked but not priced');
   assert.deepEqual(r.items, ['Core knowledge — appears complete', 'Sexuality education skills training — appears complete', 'Supervision — 1 hour', 'SAR — Appears complete']);
 
   // Share documents only with the separate checkbox.
@@ -292,7 +292,7 @@ test('Admin: pricing changes affect new estimates and are recorded; settings are
   assert.equal(est.pricing.sarPrice, 900);
   assert.equal(est.pricing.priceRangeBuffer, 250);
   assert.equal(est.rulesetVersion, '2026.T.1');
-  const amount = 150 * 35 + 50 * 185 + 900;
+  const amount = 150 * 35 + 900; // education + SAR; supervision is never priced
   assert.equal(est.price.amount, amount);
   assert.equal(res.range.low, amount - 250);
   await page.click('button[data-tab="rulesets"]');
@@ -353,7 +353,9 @@ const squash = (t) => t.replace(/\s+/g, ' ').trim();
 
 test('Track finder: headline, credential, then the AASECT requirements guide for that credential', async () => {
   const page = await newPage(BASE2);
-  assert.equal(await text(page, 'h1'), 'Build on the training you’ve already done.');
+  assert.equal(await text(page, 'h1'), 'Your education should count.');
+  assert.equal(await text(page, '[data-testid="tagline"]'), 'Save time. Save money. Build on what you already know.');
+  assert.match(await text(page, '.lede'), /You shouldn’t have to pay again for qualifying education you’ve already completed/);
   assert.equal(await page.locator('[data-testid="guide"]').count(), 0, 'guide appears after a credential is chosen');
   const labels = { sex_therapist: ['Sex Therapy Skills Training', 'sex therapy'], sexuality_counselor: ['Sexuality Counseling Skills Training', 'sexuality counseling'], sexuality_educator: ['Sexuality Education Skills Training', 'sexuality education'] };
   for (const [cred, [label, field]] of Object.entries(labels)) {
@@ -424,7 +426,7 @@ test('Track finder: Yes path — college plus both CE types; unsure CE pending; 
   assert.match(squash(await text(page, '[data-testid="core-line"]')), /Up to 51 of your prior hours could reduce the coursework you still need: estimated 0–51 hours remaining\. Estimated cost if purchased at \$35 per hour: \$0–\$1,785\./, 'a rough 106-hour total guarantees no reduction: the full gap stays the upper end');
   assert.equal(squash(await text(page, '[data-testid="planning-note"]')), NOTE);
   assert.equal(await page.locator('.quick-result .btn.primary').count(), 1);
-  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Inquire About Training');
+  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Review my prior training');
   // Category detail: assigned hours give the detailed estimate; the rest stays unassigned.
   await page.click('[data-open-categories]');
   await hours(page, 'core', 60);
@@ -435,11 +437,11 @@ test('Track finder: Yes path — college plus both CE types; unsure CE pending; 
   assert.match(squash(await text(page, '[data-testid="unassigned"]')), /About 17 more hours not yet assigned to a category/);
   assert.match(squash(await text(page, '[data-testid="live-core"]')), /10 of 15 required live hours/);
   assert.match(squash(await text(page, '[data-testid="ala-line"]')), /^À La Carte only \(without Core\), based on your answers: estimated coursework still needed: about 61 hours \(30 core knowledge, 31 sexuality counseling skills training\)\. Estimated cost if purchased at \$35 per hour: \$2,135\.$/);
-  assert.match(squash(await text(page, '[data-testid="core-line"]')), /^What you may still need after Core: Core’s 99 hours leave about 51 hours of the 150\. The split between Core Knowledge and skills training is still being confirmed for this credential\. Up to 51 of your prior hours could reduce the coursework you still need: estimated 0–51 hours remaining\. Estimated cost if purchased at \$35 per hour: \$0–\$1,785\./);
+  assert.match(squash(await text(page, '[data-testid="core-line"]')), /^What you may still need after Education Core: Core covers 39 Core Knowledge and 60 Sexuality Counseling Skills Training hours, leaving 51 Core Knowledge hours before prior education\. Up to 51 of your prior hours could reduce the coursework you still need: estimated 0–51 hours remaining \(Core Knowledge\)\. Estimated cost if purchased at \$35 per hour: \$0–\$1,785\./);
   assert.equal(await text(page, '[data-testid="ala-remaining"]'), '61 hours');
   assert.match(squash(await text(page, '[data-track="alaCarte"]')), /Estimated coursework still needed\s*61 hours\s*Estimated cost if purchased at \$35 per hour: \$2,135\s*Based on your answers, buying courses individually without Core/);
   assert.equal(await text(page, '[data-testid="ala-coursework-cost"]'), '$2,135');
-  assert.equal(await text(page, '[data-testid="rec-price"]'), '$7,450', 'Core tuition fixed');
+  assert.equal(await text(page, '[data-testid="rec-price"]'), '$3,465', 'Education Core tuition fixed');
   await page.close();
 });
 
@@ -454,8 +456,8 @@ test('Track finder: No path — CE can be entered with no college coursework; No
   await ce(page, 'no');
   await settled(page);
   assert.match(squash(await text(page, '[data-testid="result-body"]')), /haven’t reported prior coursework yet/);
-  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Inquire About Training');
-  assert.equal(await text(page, '[data-testid="rec-price"]'), '$8,200');
+  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Review my prior training');
+  assert.equal(await text(page, '[data-testid="rec-price"]'), '$3,465');
   await page.close();
 });
 
@@ -465,7 +467,7 @@ test('Track finder: I’m not sure path — review offered directly, nothing gue
   await college(page, 'unsure');
   await settled(page);
   assert.match(squash(await text(page, '[data-testid="result-body"]')), /Not sure\? That’s common\. We can go through your transcripts and CE certificates with you/);
-  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Inquire About Training');
+  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Review my prior training');
   assert.equal(squash(await text(page, '[data-testid="planning-note"]')), NOTE);
   await ce(page, 'yes', { unsure: 6 });
   await settled(page);
@@ -478,7 +480,7 @@ test('Track finder: I’m not sure path — review offered directly, nothing gue
 
 test('Track finder (preview): two compact options below the result; Core tuition fixed; comparison and builder behind links', async () => {
   const page = await newPage(BASE2);
-  const expect = { sex_therapist: ['$8,200', '$7,790.00'], sexuality_counselor: ['$7,450', '$7,077.50'], sexuality_educator: ['$6,950', '$6,602.50'] };
+  const expect = { sex_therapist: ['$3,465', '$3,291.75'], sexuality_counselor: ['$3,465', '$3,291.75'], sexuality_educator: ['$6,950', '$6,602.50'] };
   for (const [cred, [std, pif]] of Object.entries(expect)) {
     await choose(page, cred);
     await settled(page);
@@ -488,8 +490,8 @@ test('Track finder (preview): two compact options below the result; Core tuition
     await settled(page);
     assert.equal(await text(page, '[data-testid="rec-price"]'), std, 'Core tuition stays with prior coursework');
   }
-  assert.equal(await text(page, '[data-testid="core-key"]'), '99 CEUs, supervision, and SAR included');
-  assert.match(await text(page, '[data-track="alaCarte"]'), /Choose individual courses or supervision\./);
+  assert.equal(await text(page, '[data-testid="core-key"]'), '99 education hours, 25 supervision hours, and SAR included');
+  assert.match(await text(page, '[data-track="alaCarte"]'), /Choose individual courses at \$35 per hour, plus SAR if you need one\. Supervision is available separately\./);
   const order = await page.evaluate(() => document.querySelector('[data-testid="quick-result"]').getBoundingClientRect().bottom <= document.querySelector('[data-testid="options"]').getBoundingClientRect().top);
   assert.ok(order, 'options below the result');
   assert.equal(await page.isVisible('[data-testid="compare-table"]'), false);
@@ -503,71 +505,49 @@ test('Track finder (preview): two compact options below the result; Core tuition
   await page.close();
 });
 
-test('Track finder (preview): what you may still need after Core — Educator 39 + 60 mapping, ranges, pending splits', async () => {
+test('Track finder (preview): what you may still need after Core — 39 + 60 mapping for all three credentials, ranges', async () => {
   const page = await newPage(BASE2);
   await choose(page, 'sexuality_educator');
   await settled(page);
-  // Under the Core offer, before any prior education.
-  assert.match(squash(await text(page, '[data-testid="after-core"]')), /^What you may still need after Core Core covers 39 Core Knowledge and 60 Sexuality Education Skills Training hours, leaving 51 Core Knowledge hours before prior education\. Estimated cost if purchased at \$35 per hour: \$1,785\. Your prior coursework may cover some of these hours\. You can complete any remaining coursework through NWIOI or another provider whose training meets the requirements\. With Core tuition: \$8,735 estimated in total\./);
-  // 20 prior Core Knowledge hours: 31–51 hours, $1,085–$1,785.
+  assert.match(squash(await text(page, '[data-testid="after-core"]')), /^What you may still need after Core Core covers 39 Core Knowledge and 60 Sexuality Education Skills Training hours, leaving 51 Core Knowledge hours before prior education\. Estimated cost if purchased at \$35 per hour: \$1,785\./);
   await categories(page, 20, 0);
   await settled(page);
-  const line = squash(await text(page, '[data-testid="core-line"]'));
-  assert.match(line, /Up to 20 of your prior hours could reduce the coursework you still need: estimated 31–51 hours remaining \(Core Knowledge\)\. Estimated cost if purchased at \$35 per hour: \$1,085–\$1,785\. A curriculum review will confirm how much your prior coursework fills\./);
-  assert.match(squash(await text(page, '[data-testid="after-core"]')), /With Core tuition: \$8,035–\$8,735 estimated in total/);
-  assert.match(squash(await text(page, '[data-testid="ala-line"]')), /^À La Carte only \(without Core\), based on your answers: estimated coursework still needed: about 130 hours/);
+  assert.match(squash(await text(page, '[data-testid="core-line"]')), /Up to 20 of your prior hours could reduce the coursework you still need: estimated 31–51 hours remaining \(Core Knowledge\)\. Estimated cost if purchased at \$35 per hour: \$1,085–\$1,785\. A curriculum review will confirm how much your prior coursework fills\./);
   assert.equal(await text(page, '[data-testid="rec-price"]'), '$6,950', 'Core tuition fixed');
-  assert.equal(squash(await text(page, '[data-track="core"] [data-testid="finish-note"]')), 'Your prior coursework may cover some of these hours. You can complete any remaining coursework through NWIOI or another provider whose training meets the requirements.');
-  await hours(page, 'core', 60);
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="core-line"]')), /estimated 0–51 hours remaining/, 'upper end stays the full gap');
-  // Skills hours can't reduce the Educator gap.
   await hours(page, 'core', 0);
   await hours(page, 'skills', 40);
   await settled(page);
-  assert.doesNotMatch(squash(await text(page, '[data-testid="core-line"]')), /Up to/);
-  // Therapist and Counselor: split pending, "up to" from hour totals.
-  for (const cred of ['sex_therapist', 'sexuality_counselor']) {
+  assert.doesNotMatch(squash(await text(page, '[data-testid="core-line"]')), /Up to/, 'skills hours never fill the Core Knowledge gap');
+  for (const [cred, label] of [['sex_therapist', 'Sex Therapy'], ['sexuality_counselor', 'Sexuality Counseling']]) {
     await choose(page, cred);
     await categories(page, 15, 10);
     await settled(page);
-    assert.match(squash(await text(page, '[data-testid="core-line"]')), /Core’s 99 hours leave about 51 hours of the 150\. The split between Core Knowledge and skills training is still being confirmed for this credential\. Up to 25 of your prior hours could reduce the coursework you still need: estimated 26–51 hours remaining\. Estimated cost if purchased at \$35 per hour: \$910–\$1,785\./, cred);
+    assert.match(squash(await text(page, '[data-testid="core-line"]')), new RegExp(`^What you may still need after Education Core: Core covers 39 Core Knowledge and 60 ${label} Skills Training hours, leaving 51 Core Knowledge hours before prior education\\. Up to 15 of your prior hours could reduce the coursework you still need: estimated 36–51 hours remaining`), cred);
   }
   await page.close();
 });
 
-test('Track finder (preview): À La Carte builder — one total, quantities only, SAR and supervision optional', async () => {
+test('Track finder (preview): À La Carte builder — courses and SAR only; one total; no supervision pricing', async () => {
   const page = await newPage(BASE2);
   await choose(page, 'sex_therapist');
   await categories(page, 15, 10);
+  await page.check('input[name="sar"][value="no"]');
   await settled(page);
   await openBuilder(page);
   await settled(page);
-  assert.equal(await text(page, '[data-testid="price-alaCarte"]'), '$4,375');
-  await page.check('input[name="where"][value="nwioi"]');
-  await page.click('[data-zero="supervision"]');
-  await page.check('input[name="sar"][value="no"]');
-  await settled(page);
-  assert.equal(await text(page, '[data-testid="price-alaCarte"]'), '$11,045', 'SAR not added until ticked');
+  assert.equal(await page.locator('#ala-flow input[name="where"], #ala-ind, #ala-grp').count(), 0, 'no supervision purchasing in the builder');
+  assert.equal(await text(page, '[data-testid="price-alaCarte"]'), '$4,375', 'SAR not added until ticked');
   await page.check('input[data-ala="sar"]');
   await settled(page);
-  assert.equal(await text(page, '[data-testid="price-alaCarte"]'), '$11,695');
+  assert.equal(await text(page, '[data-testid="price-alaCarte"]'), '$5,025');
   await page.click('[data-testid="ala-included"] summary');
-  assert.deepEqual(await page.$$eval('[data-testid="ala-items"] li', (els) => els.map((e) => e.textContent)),
-    ['75 Core Knowledge CEUs', '50 Sex Therapy Skills Training CEUs', 'SAR (Sexuality Attitude Reassessment)', '26 hours of individual supervision', '8 group supervision sessions, 3 hours each']);
+  assert.deepEqual(await page.$$eval('[data-testid="ala-items"] li', (els) => els.map((e) => e.textContent)), ['75 Core Knowledge CEUs', '50 Sex Therapy Skills Training CEUs', 'SAR (Sexuality Attitude Reassessment)']);
+  assert.match(await text(page, '[data-testid="ala-notes"]'), /Supervision is available separately and isn’t included in this estimate\./);
   const flow = await text(page, '#ala-flow');
-  for (const hidden of ['× $', '$195', '$200', '$650', '$2,625', '$5,070', 'subtotal']) assert.ok(!flow.includes(hidden), `shows ${hidden}`);
+  for (const hidden of ['× $', '$195', '$200', '$185', 'subtotal']) assert.ok(!flow.includes(hidden), `shows ${hidden}`);
   await page.fill('#ala-skills', '10');
   await settled(page);
   assert.equal(await text(page, '[data-testid="ala-total-label"]'), 'Your selected items');
-  await page.check('input[name="where"][value="outside"]');
-  await settled(page);
-  assert.match(await text(page, '[data-testid="ala-notes"]'), /You’ll pay your outside supervisor separately\./);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await choose(page, 'sexuality_educator');
-  await settled(page);
-  await page.click('#compare summary');
-  assert.equal(await page.locator('[data-testid="savings"]').count(), 0, 'Educator: no savings figure');
   await page.close();
 });
 
@@ -607,8 +587,8 @@ test('Track finder (public): approved Core tuition and payment options show; no 
   await choose(page, 'sex_therapist');
   await college(page, 'yes', 2);
   await settled(page);
-  assert.equal(await text(page, '[data-testid="rec-price"]'), '$8,200');
-  assert.equal(await text(page, '[data-testid="pay-full-total"]'), '$7,790.00');
+  assert.equal(await text(page, '[data-testid="rec-price"]'), '$3,465');
+  assert.equal(await text(page, '[data-testid="pay-full-total"]'), '$3,291.75');
   assert.match(squash(await text(page, '[data-testid="result-body"]')), /About 30 hours/, 'hours result shows publicly');
   const main = await page.textContent('main');
   assert.doesNotMatch(main, /Draft|preview|Placeholder/i);
@@ -682,7 +662,7 @@ test('Track finder (preview): payoff — potential time and coursework savings s
   assert.ok(pos.block >= pos.h && pos.block - pos.h < 60, 'right under the heading');
   assert.ok(pos.lines > pos.block, 'above the coursework breakdown');
   assert.equal(squash(await text(page, '[data-testid="planning-note"]')), NOTE);
-  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Inquire About Training');
+  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Review my prior training');
   // Both numbers move together; Core tuition stays.
   await page.fill('#ce-amount', '10');
   await settled(page);
@@ -694,7 +674,7 @@ test('Track finder (preview): payoff — potential time and coursework savings s
   await page.fill('#ce-other', '8');
   await settled(page);
   assert.deepEqual([await text(page, '[data-testid="save-hours"]'), await text(page, '[data-testid="save-dollars"]')], ['34 hours', '$1,190'], 'other CE at half value');
-  assert.equal(await text(page, '[data-testid="rec-price"]'), '$8,200');
+  assert.equal(await text(page, '[data-testid="rec-price"]'), '$3,465');
   await college(page, 'no');
   await ce(page, 'no');
   await settled(page);
@@ -722,15 +702,15 @@ test('Track finder (public): approved $35 rate shows the dollar savings publicly
   assert.equal(squash(await text(page, '[data-testid="savings-lead"]')), 'Your prior training could save you up to 25 hours and $875 in additional coursework.');
   assert.equal(await text(page, '[data-testid="save-dollars"]'), '$875');
   assert.doesNotMatch(await text(page, '[data-testid="savings-block"]'), /Draft|preview/i);
-  assert.equal(await text(page, '[data-testid="rec-price"]'), '$8,200');
+  assert.equal(await text(page, '[data-testid="rec-price"]'), '$3,465');
   await page.close();
 });
 
 test('Track finder (preview): Core payment options and Equity Scholarship — totals, monthly amounts, track switching, mobile', async () => {
   const page = await newPage(BASE2);
   const want = {
-    sex_therapist: { full: '$7,790.00', m12: ['$669.67', '$8,036.00', '$669.63'], m18: ['$455.56', '$8,200.00', '$455.48'], eq: ['$7,790.00', '$324.58'] },
-    sexuality_counselor: { full: '$7,077.50', m12: ['$608.42', '$7,301.00', '$608.38'], m18: ['$413.89', '$7,450.00', '$413.87'], eq: ['$7,077.50', '$294.90'] },
+    sex_therapist: { full: '$3,291.75', m12: ['$282.98', '$3,395.70', '$282.92'], m18: ['$192.50', '$3,465.00', null], eq: ['$3,291.75', '$137.16'] },
+    sexuality_counselor: { full: '$3,291.75', m12: ['$282.98', '$3,395.70', '$282.92'], m18: ['$192.50', '$3,465.00', null], eq: ['$3,291.75', '$137.16'] },
     sexuality_educator: { full: '$6,602.50', m12: ['$567.58', '$6,811.00', '$567.62'], m18: ['$386.11', '$6,950.00', '$386.13'], eq: ['$6,602.50', '$275.10'] },
   };
   for (const [cred, w] of Object.entries(want)) {
@@ -742,7 +722,8 @@ test('Track finder (preview): Core payment options and Equity Scholarship — to
       const [mo, total, fin] = w[k];
       assert.equal(await text(page, `[data-testid="pay-${k}-monthly"]`), mo, `${cred} ${k} monthly`);
       assert.equal(await text(page, `[data-testid="pay-${k}-total"]`), total, `${cred} ${k} total`);
-      assert.match(squash(await text(page, `[data-testid="pay-${k}"]`)), new RegExp(`final payment \\${fin}`));
+      if (fin) assert.match(squash(await text(page, `[data-testid="pay-${k}"]`)), new RegExp(`final payment \\${fin}`));
+      else assert.doesNotMatch(squash(await text(page, `[data-testid="pay-${k}"]`)), /final payment/, 'divides evenly');
     }
     assert.match(squash(await text(page, '[data-testid="pay-m12"]')), /12 monthly payments 2% off/);
     assert.match(squash(await text(page, '[data-testid="pay-m18"]')), /18 monthly payments standard tuition/);
@@ -780,47 +761,21 @@ test('Track finder (preview): Core payment options and Equity Scholarship — to
   await m.close();
 });
 
-test('Track finder (preview, shipped defaults): “Inquire About Training” opens the live NWIOI inquiry page with no placeholder tag', async () => {
+test('Track finder (preview, shipped defaults): admissions calls to action open the live NWIOI pages', async () => {
   const page = await newPage(BASE2);
   await choose(page, 'sex_therapist');
   await college(page, 'yes', 3);
   await settled(page);
-  const cta = page.locator('.quick-result [data-testid="primary-cta"]');
-  assert.equal(await cta.textContent(), 'Inquire About Training');
-  assert.equal(await cta.getAttribute('href'), 'https://student.nwioi.com/inquire');
-  assert.equal(await cta.getAttribute('target'), '_blank');
-  assert.equal(await page.getAttribute('[data-testid="equity"]', 'href'), 'https://student.nwioi.com/inquire');
+  const href = (sel) => page.getAttribute(sel, 'href');
+  assert.equal(await text(page, '.quick-result [data-testid="primary-cta"]'), 'Review my prior training');
+  assert.equal(await href('.quick-result [data-testid="primary-cta"]'), 'https://student.nwioi.com/inquire');
+  assert.equal(await text(page, '.quick-result [data-testid="book-call"]'), 'Book a free admissions call');
+  assert.equal(await href('.quick-result [data-testid="book-call"]'), 'https://calendar.app.google/Ev9VQzLrNqJphaKt5');
+  assert.equal(await text(page, '.quick-result [data-testid="equity-cta"]'), 'Ask about the Equity Scholarship');
+  assert.equal(await href('.quick-result [data-testid="equity-cta"]'), 'https://student.nwioi.com/inquire');
+  const order = await page.$$eval('[data-testid="result-ctas"] a', (els) => els.map((e) => e.textContent.trim()));
+  assert.deepEqual(order, ['Review my prior training', 'Book a free admissions call', 'Ask about the Equity Scholarship']);
   assert.doesNotMatch(await page.textContent('[data-testid="quick-result"]'), /Placeholder link/);
-  await page.close();
-});
-
-test('Track finder: CE question — one total plus who approved it; same rules (AASECT 1:1, other half, unsure pending)', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_counselor');
-  assert.equal(squash(await text(page, '[data-testid="ce-q"] legend')), 'Have you earned continuing education (CE) credits from training on sexuality?');
-  await page.check('input[name="ce"][value="yes"]');
-  assert.equal(await text(page, 'label[for="ce-amount"]'), 'About how many CE credits did you earn?');
-  await college(page, 'no');
-  for (const [approval, expect] of [['aasect', /About 12 hours/], ['other', /About 6 hours/]]) {
-    await page.fill('#ce-amount', '12');
-    await page.check(`input[name="ceApproval"][value="${approval}"]`);
-    await settled(page);
-    assert.match(squash(await text(page, '[data-testid="result-body"]')), expect, approval);
-  }
-  await page.check('input[name="ceApproval"][value="unsure"]');
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="pending"]')), /12 CE credits/);
-  // Typing digits after the approval question is visible keeps their order.
-  await page.fill('#ce-amount', '');
-  await page.click('#ce-amount');
-  await page.keyboard.type('15');
-  assert.equal(await page.inputValue('#ce-amount'), '15');
-  await page.check('input[name="ceApproval"][value="mix"]');
-  await page.fill('#ce-aasect', '10');
-  await page.fill('#ce-other', '8');
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="result-body"]')), /About 14 hours/);
-  assert.equal(squash(await text(page, '#by-category summary')), 'Enter hours by category, if you know them');
   await page.close();
 });
 
@@ -847,4 +802,80 @@ test('Track finder: NWIOI branding and navigation back to www.nwioi.com on deskt
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'no horizontal scroll');
     await page.close();
   }
+});
+
+test('Track finder (preview): all three pathways × no, partial and substantial prior education — investment, savings, supervision, live hours', async () => {
+  const page = await newPage(BASE2);
+  const scenarios = {
+    none: { core: 0, skills: 0, sup: 0, sar: 'no' },
+    partial: { core: 20, skills: 0, sup: 10, sar: 'unsure' },
+    substantial: { core: 70, skills: 45, sup: 20, sar: 'yes', liveSkills: 20 },
+  };
+  const expectCT = {
+    none: { core: '$5,900', ala: '$5,900', rec: 'Education Core', saved: null },
+    partial: { core: '$4,550–$5,250', ala: '$4,550', rec: null, saved: '$700' },
+    substantial: { core: '$3,465–$5,250', ala: '$1,225', rec: 'À La Carte (individual courses)', saved: '$4,025' },
+  };
+  const expectEd = { none: '$8,735', partial: '$8,035–$8,735', substantial: '$6,950–$8,735' };
+  for (const cred of ['sex_therapist', 'sexuality_counselor', 'sexuality_educator']) {
+    for (const [name, sc] of Object.entries(scenarios)) {
+      await choose(page, cred);
+      await categories(page, sc.core, sc.skills);
+      if (sc.liveSkills !== undefined) await page.fill('#live-skills', String(sc.liveSkills));
+      await hours(page, 'supervision', sc.sup);
+      await page.check(`input[name="sar"][value="${sc.sar}"]`);
+      await settled(page);
+      const tag = `${cred} ${name}`;
+      assert.equal(await text(page, '#inv-h'), 'Estimated Educational Investment', tag);
+      const inv = squash(await text(page, '[data-testid="investment"]'));
+      if (cred === 'sexuality_educator') {
+        assert.equal(await text(page, '[data-testid="inv-core-total"]'), expectEd[name], tag);
+        assert.equal(await text(page, '[data-testid="inv-core-sar"]'), 'Included', tag);
+        assert.match(squash(await text(page, '[data-testid="investment-excludes"]')), /Includes education, supervision and SAR/);
+        assert.match(squash(await text(page, '[data-testid="supervision-included"]')), /Included in the Core Program: Five individual hours/);
+      } else {
+        const e = expectCT[name];
+        assert.equal(await text(page, '[data-testid="inv-core-tuition"]'), '$3,465', tag);
+        assert.equal(await text(page, '[data-testid="inv-core-total"]'), e.core, tag);
+        assert.equal(await text(page, '[data-testid="inv-ala-total"]'), e.ala, tag);
+        if (e.rec) assert.match(squash(await text(page, '[data-testid="rec-path"]')), new RegExp(`Recommended educational pathway ${e.rec.replace(/[()]/g, '\\$&')}`), tag);
+        else assert.equal(await page.locator('[data-testid="rec-path"]').count(), 0, `${tag}: no single recommendation`);
+        assert.equal(squash(await text(page, '[data-testid="investment-excludes"]')), 'Education only. Excludes supervision and other external certification expenses, such as AASECT application and certification fees.');
+        assert.equal(squash(await text(page, '[data-testid="supervision-note"]')), 'NWIOI offers individual and group supervision with qualified supervisors. Supervision is available separately, and your specific needs can be discussed during your admissions consultation.');
+        assert.equal(await text(page, '[data-testid="inv-core-sar"]'), name === 'none' ? '$650' : name === 'partial' ? '$650 if you need one (not included in the total)' : 'Not needed (you’ve completed one)', tag);
+        if (e.saved) assert.equal(await text(page, '[data-testid="save-dollars"]'), e.saved, tag);
+      }
+      const reqSup = { sex_therapist: 50, sexuality_counselor: 30, sexuality_educator: 25 }[cred];
+      assert.match(squash(await text(page, '[data-testid="supervision-status"]')), new RegExp(`AASECT requires ${reqSup} supervision hours.*You’ve reported ${sc.sup === 1 ? '1 hour' : `${sc.sup} hours`}, so about ${Math.max(0, reqSup - sc.sup)} hour`), tag);
+      assert.match(squash(await text(page, '[data-testid="live-req-skills"]')), /at least 30 live hours required.*includes 30 live hours, leaving 0 hours with Core/, tag);
+      if (name !== 'none') assert.match(squash(await text(page, '[data-testid="eligibility-note"]')), /Estimated eligibility only, not confirmed acceptance/);
+      // No supervision price anywhere on the page.
+      const body = await page.textContent('body');
+      for (const leak of ['$195', '$200', '$185', 'per supervision hour', 'supervision rate']) assert.ok(!body.includes(leak), `${tag}: page shows ${leak}`);
+      assert.doesNotMatch(inv, /supervision[^.$]{0,40}\$\d/i, `${tag}: no supervision dollar figure in the investment`);
+    }
+  }
+  await page.close();
+});
+
+test('Track finder (mobile): revised results read cleanly with no horizontal scroll', async () => {
+  const page = await browser.newPage({ ...devices['iPhone 13'] });
+  page.on('pageerror', (e) => { throw e; });
+  await page.goto(BASE);
+  await choose(page, 'sexuality_counselor');
+  await categories(page, 70, 45);
+  await hours(page, 'supervision', 12);
+  await page.check('input[name="sar"][value="no"]');
+  await settled(page);
+  assert.equal(await text(page, 'h1'), 'Your education should count.');
+  for (const sel of ['[data-testid="investment"]', '[data-testid="req-table"]', '[data-testid="supervision-status"]', '[data-testid="result-ctas"]']) {
+    await page.locator(sel).scrollIntoViewIfNeeded();
+    const box = await page.locator(sel).boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 391, `${sel} fits the screen (${box.x}+${box.width})`);
+  }
+  const cols = await page.$$eval('.inv-col', (els) => els.map((e) => e.getBoundingClientRect().top));
+  assert.ok(cols[1] > cols[0], 'investment columns stack on mobile');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
+  await shot(page, '16-revised-mobile');
+  await page.close();
 });

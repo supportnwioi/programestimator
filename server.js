@@ -42,7 +42,7 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 const PREVIEW_ALL = process.env.NWIOI_PREVIEW === '1';
 const isPreview = (req) => PREVIEW_ALL || Boolean(adminUser(req));
 function publicLinks(s, preview) {
-  return { scheduling: usableLink(s.schedulingUrl, preview), contact: usableLink(s.contactUrl, preview) };
+  return { scheduling: usableLink(s.schedulingUrl, preview), calendar: usableLink(s.calendarUrl, preview), contact: usableLink(s.contactUrl, preview) };
 }
 const activeRulesets = () => Object.fromEntries(['sex_therapist', 'sexuality_counselor', 'sexuality_educator'].map((k) => [k, store.rulesets.active(k)]).filter(([, r]) => r));
 
@@ -71,7 +71,7 @@ app.post('/api/track-estimate', (req, res) => {
     college: b.college && typeof b.college === 'object' ? b.college : null, ce: b.ce && typeof b.ce === 'object' ? b.ce : null, supervision: val(b.supervision), sar: b.sar ?? null, supervisionWhere: b.supervisionWhere ?? null,
     additional: { nwioiCeus: a.nwioiCeus ?? null, outsideCost: a.outsideCost ?? null },
     alaCarte: { coreCeus: m.coreCeus ?? null, skillsCeus: m.skillsCeus ?? null, sar: typeof m.sar === 'boolean' ? m.sar : null, individualHours: m.individualHours ?? null, groupSessions: m.groupSessions ?? null },
-  }, { preview: isPreview(req), links: { booking: s.schedulingUrl, contact: s.contactUrl } });
+  }, { preview: isPreview(req), links: { booking: s.schedulingUrl, calendar: s.calendarUrl, contact: s.contactUrl } });
   res.json(result);
 });
 
@@ -138,7 +138,7 @@ app.post('/api/estimate', (req, res) => {
   const id = store.newId('est');
   store.estimates.add({
     id, createdAt: new Date().toISOString(), path: r.path, rulesetId: r.id, rulesetVersion: r.version,
-    pricing: { educationRatePerCeHour: settings.educationRatePerCeHour, supervisionRatePerHour: settings.supervisionRatePerHour, sarPrice: settings.sarPrice, priceRangeBuffer: settings.priceRangeBuffer, offerings: settings.offerings[r.path], settingsUpdatedAt: settings.updatedAt },
+    pricing: { educationRatePerCeHour: settings.educationRatePerCeHour, sarPrice: settings.sarPrice, priceRangeBuffer: settings.priceRangeBuffer, offerings: settings.offerings[r.path], settingsUpdatedAt: settings.updatedAt },
     price, calc, public: pub, entryCount: intake.entries.length,
   });
   // The detailed estimator is an internal tool: its itemized retail pricing is
@@ -207,9 +207,9 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   const offerings = structuredClone(cur.offerings);
   for (const k of Object.keys(offerings)) for (const r of Object.keys(offerings[k])) if (typeof b.offerings?.[k]?.[r] === 'boolean') offerings[k][r] = b.offerings[k][r];
   const next = {
-    ...cur, educationRatePerCeHour: money(b.educationRatePerCeHour, cur.educationRatePerCeHour), supervisionRatePerHour: money(b.supervisionRatePerHour, cur.supervisionRatePerHour),
+    ...cur, educationRatePerCeHour: money(b.educationRatePerCeHour, cur.educationRatePerCeHour),
     sarPrice: money(b.sarPrice, cur.sarPrice), priceRangeBuffer: money(b.priceRangeBuffer, cur.priceRangeBuffer),
-    schedulingUrl: url(b.schedulingUrl, cur.schedulingUrl), contactUrl: url(b.contactUrl, cur.contactUrl), offerings,
+    schedulingUrl: url(b.schedulingUrl, cur.schedulingUrl), calendarUrl: url(b.calendarUrl, cur.calendarUrl), contactUrl: url(b.contactUrl, cur.contactUrl), offerings,
     updatedAt: new Date().toISOString(), updatedBy: req.admin,
   };
   store.settings.save(next);

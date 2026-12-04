@@ -66,8 +66,9 @@ Open the link in the same tab. The estimator has its own **Back to nwioi.com** b
 - “Tier III: Flexible”.
 
 The estimator shows the approved two-tier offer:
-- **Core Program** (99 CEUs + supervision + SAR) at **$8,200 / $7,450 / $6,950**.
-- Pay in full 5% off, 12 months 2% off, 18 months standard.
+- **Sexuality Educator Core Program** (99 education hours + 25 supervision hours + SAR) at **$6,950**.
+- **Education Core** for Sexuality Counselor and Sex Therapist (99 education hours) at **$3,465**, with additional CEUs at $35/hour, SAR at $650 and supervision separately (never priced).
+- Pay in full 5% off, 12 months 2% off, 18 months standard, on package tuition.
 - The Equity Scholarship.
 - **À La Carte**.
 

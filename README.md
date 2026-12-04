@@ -55,24 +55,45 @@ AI is used only to summarize documents, extract course details and **explicitly 
 
 ## Track finder & tuition (default page)
 
-Headline **“Build on the training you’ve already done.”** followed by one sentence on using coursework already completed. NWIOI offers two options per credential:
+Headline **“Your education should count.”**, tagline **“Save time. Save money. Build on what you already know.”** The estimator helps professionals avoid paying again for qualifying education they've already completed.
 
-- **Core Program · Tier I:** 99 CEUs of NWIOI coursework, supervision for the credential, and SAR at a fixed tuition. SAR is always included, and tuition stays the same if the student has already completed one.
-- **À La Carte · Tier II:** individual courses, NWIOI supervision and SAR, bought as needed.
+**Offerings** (`config/tracks.json`):
+- **Sexuality Educator, comprehensive Core Program ($6,950):**
+  - 39 Core Knowledge CEUs, 30 asynchronous and 30 live Sexuality Education Skills Training CEUs.
+  - 25 supervision hours (5 individual + 20 group, through the existing Educator partnership).
+  - SAR.
+- **Sexuality Counselor and Sex Therapist, Education Core ($3,465):**
+  - 39 Core Knowledge CEUs, 30 asynchronous and 30 live Skills Training CEUs (99 education hours).
+  - Additional CEUs are $35 per hour, and SAR is $650 separately when needed.
+  - Supervision is available separately, is **never priced** in the estimator, and isn't part of tuition or payment plans.
+- **À La Carte:** individual courses at $35 per hour, plus SAR if needed. Supervision is separate and unpriced.
 
-| Credential | Core tuition | Supervision in Core |
-|---|---:|---|
-| Sex Therapist | $8,200 | 26 individual + 24 group hours |
-| Sexuality Counselor | $7,450 | 15 individual + 15 group hours |
-| Sexuality Educator | $6,950 | 5 individual + 20 group hours |
-
-**Core payment options** (`paymentOptions` in `config/tracks.json`, shown with Core tuition):
+**Core payment options** (`paymentOptions`, package tuition only; additional CEUs and SAR are billed separately):
 
 | Credential | Core tuition | Pay in full (5% off) | 12 monthly (2% off) | 18 monthly (standard) | Equity Scholarship (5% off, up to 24 monthly) |
 |---|---:|---:|---:|---:|---:|
-| Sex Therapist | $8,200 | $7,790.00 | $8,036.00 ($669.67/mo) | $8,200.00 ($455.56/mo) | $7,790.00 ($324.58/mo) |
-| Sexuality Counselor | $7,450 | $7,077.50 | $7,301.00 ($608.42/mo) | $7,450.00 ($413.89/mo) | $7,077.50 ($294.90/mo) |
+| Sex Therapist | $3,465 | $3,291.75 | $3,395.70 ($282.98/mo) | $3,465.00 ($192.50/mo) | $3,291.75 ($137.16/mo) |
+| Sexuality Counselor | $3,465 | $3,291.75 | $3,395.70 ($282.98/mo) | $3,465.00 ($192.50/mo) | $3,291.75 ($137.16/mo) |
 | Sexuality Educator | $6,950 | $6,602.50 | $6,811.00 ($567.58/mo) | $6,950.00 ($386.11/mo) | $6,602.50 ($275.10/mo) |
+
+There is no tax or processing-fee logic in the estimator, and installment fees are $0.
+
+**Results:**
+- **Savings:** estimated educational hours saved and potential tuition savings (hours × $35, compared with buying all 150 hours). This is informational only; totals already use the reduced remaining hours, so savings are never deducted twice.
+- **Potentially qualifying prior education,** labeled as estimated eligibility, not confirmed acceptance.
+- **Remaining educational requirements** by category, both with the Core and with individual courses. Overlap is counted once, and extra hours in one category never fill another.
+- **Remaining live (synchronous) training:** 15 Core Knowledge and 30 skills hours. The Core provides 30 live skills hours; how many of its 39 Core Knowledge hours are live is still to confirm (`curriculumMapping.live.core`).
+- **Estimated Educational Investment:** Core tuition + additional CEUs ($35/hour, a range from best case to the full gap) + SAR if needed, next to the À La Carte total.
+  - For Counselor and Therapist, the investment is labeled as excluding supervision and other external certification expenses.
+  - **Recommended pathway (Counselor and Therapist):**
+    - Individual courses, when prior hours that would be paid for again inside the Education Core outweigh its pay-in-full discount.
+    - Education Core, when no such overlap is possible.
+    - Otherwise, no single pick: “a curriculum review will show which path saves more”.
+- **Supervision:** hours required, completed and outstanding, with no prices. Counselor and Therapist see the separate-supervision statement; Educator sees what's included.
+- **Calls to action:**
+  - **Review my prior training** (student.nwioi.com/inquire).
+  - **Book a free admissions call** (the admissions calendar, `calendarUrl`).
+  - **Ask about the Equity Scholarship.**
 
 Monthly amounts are rounded to the cent, and the final payment absorbs the rounding so the payments add up to the exact total. There are no installment fees, and the payment options apply to Core tuition only.
 
@@ -148,22 +169,17 @@ No email, uploads or clinical-hour questions are asked.
 - **Without one** (the current state for all three credentials), the gap is 150 − 99 = 51 hours. It's labeled **Rough planning estimate**, with a note that admissions reviews topics and live hours.
 - If either education answer is unknown, the summary stays unresolved, and no additional or combined cost is guessed.
 
-Example: 25 prior CEUs → 26 remaining → $910 → combined $9,110 / $8,360 / $7,860.
+**À La Carte** shows one estimated NWIOI total for courses (and SAR, only when ticked), with an expandable **See what’s included** list of quantities only. Supervision is never priced or included.
 
-**À La Carte** shows one estimated NWIOI total and an expandable **See what’s included** list of quantities only. Unit rates, formulas, line amounts and subtotals never leave the server. The quantity boxes in the builder adjust it. SAR and NWIOI supervision are included only when selected. With outside supervision: “You’ll pay your outside supervisor separately.” On its option card, it’s labeled **Estimated cost if purchased separately**.
-
-**Package savings** appear under **Compare full details** only when the separate purchase covers the same components and quantities: 99 CEUs, the same individual hours, the same group hours, and SAR. Group hours must divide evenly into À La Carte’s 3-hour sessions. So Sex Therapist (save $2,585) and Counselor (save $590) show savings. Educator (20 group hours) doesn’t.
-
-**Recommendation** (only once the answers support it): À La Carte if supervision will be outside NWIOI, or at least 20% of the supervision target is done. Otherwise Core. The recommended card gets an outline and a “Recommended for you” chip. While the À La Carte builder is open, the bar shows its estimate.
+**Recommendation:** see “Recommended pathway” under Results above. Educators are recommended the comprehensive Core Program once they've answered.
 
 **Next steps:**
-- Primary: **Inquire About Training**, which opens https://student.nwioi.com/inquire (the default `schedulingUrl`, changeable in Admin → Links).
-- Secondary: **Explore the NWIOI course library**, with “Additional NWIOI courses depend on current availability.”
-- **Inquire About Training** is also in the pinned bar.
-- **Equity Scholarship** sits under the Core payment options.
-- Once the enrollment link is approved, “Ready to enroll?” also appears.
+- **Review my prior training** (primary): https://student.nwioi.com/inquire (`schedulingUrl`, Admin → Links).
+- **Book a free admissions call:** the admissions calendar (`calendarUrl`, default https://calendar.app.google/Ev9VQzLrNqJphaKt5). It also appears in the pinned bar.
+- **Ask about the Equity Scholarship:** the inquiry page. The Equity Scholarship details sit under the Core payment options.
+- **Secondary:** **Explore the NWIOI course library**, with “Additional NWIOI courses depend on current availability.”
 
-**Configuration.** Everything is in `config/tracks.json`, editable under Admin → **Tracks & tuition** and validated against the AASECT rulesets when saved (Core = 99 CEUs, includes SAR, supervision adds up to the credential target, mapping adds to 99). Only `"approved"` items show prices and links publicly. Drafts are visible to signed-in admins, or to everyone with `NWIOI_PREVIEW=1`, always labeled.
+**Configuration.** Everything is in `config/tracks.json`, editable under Admin → **Tracks & tuition** and validated against the AASECT rulesets when saved (99-hour education breakdown, supervision package only where included, no supervision rates in the catalog; supervision adds up to the credential target, mapping adds to 99). Only `"approved"` items show prices and links publicly. Drafts are visible to signed-in admins, or to everyone with `NWIOI_PREVIEW=1`, always labeled.
 
 No email, transcripts, course inventory or clinical/client-contact hours are asked for. The detailed course-by-course estimator at `/detailed` is internal: it requires admin sign-in.
 
@@ -215,7 +231,7 @@ Credit conversion: 1 semester credit = 15 clock hours. Non-AASECT CE counts at h
 
 ## Admin
 
-- **Pricing & links:** education rate per CE hour, supervision rate per hour, SAR price, range buffer, scheduling URL, contact link, and which requirements NWIOI provides per path. The sample rates are $35 and $185. The **$650 SAR price is a placeholder**, so set the real one. Every estimate records the ruleset version and the pricing used.
+- **Pricing & links:** education rate per CE hour, SAR price, range buffer, scheduling URL, contact link, and which requirements NWIOI provides per path. The sample rates are $35 and $185. The **$650 SAR price is a placeholder**, so set the real one. Every estimate records the ruleset version and the pricing used.
 - **Requirements rulesets:** **Check AASECT for published changes** fetches each source, then compares the content hash and version label and shows a line diff. From there, an admin can create a draft, edit its JSON (it's validated), and approve it. Approval requires confirming the draft was checked against the official source. Only approved rulesets affect new estimates. A path can be offered to students only when its ruleset is verified and approved.
 - **Shared with admissions:** the student's contact details, intake entries, document source details, and any corrections they made. Uploaded files appear only if the student gave separate permission.
 - **Estimates:** the itemized internal calculation. This is never shown to students.

@@ -18,8 +18,9 @@ export function priceCalculation(ruleset, calc, settings) {
     const offered = offers[req.key] !== false;
     if (req.kind === 'hours' && r.remaining > 0) {
       (offered ? lines : outside).push({ key: req.key, kind: 'education', hours: r.remaining, rate: settings.educationRatePerCeHour });
-    } else if (req.kind === 'supervision' && r.remaining > 0) {
-      (offered ? lines : outside).push({ key: req.key, kind: 'supervision', hours: r.remaining, rate: settings.supervisionRatePerHour });
+    } else if (req.kind === 'supervision') {
+      // Supervision is tracked (hours completed / outstanding) but never priced.
+      if (!offered && r.remaining > 0) outside.push({ key: req.key, kind: 'supervision', hours: r.remaining });
     } else if (req.kind === 'sar' && r.status === 'outstanding') {
       (offered ? lines : outside).push({ key: 'sar', kind: 'sar', quantity: 1, price: settings.sarPrice });
     }
