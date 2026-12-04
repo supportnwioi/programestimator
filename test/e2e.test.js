@@ -833,6 +833,7 @@ test('Track finder (preview): all three pathways × no, partial and substantial 
         assert.equal(await text(page, '[data-testid="inv-core-sar"]'), 'Included', tag);
         assert.match(squash(await text(page, '[data-testid="investment-excludes"]')), /Includes education, supervision and SAR/);
         assert.match(squash(await text(page, '[data-testid="supervision-included"]')), /Included in the Core Program: Five individual hours/);
+        assert.match(squash(await text(page, '[data-testid="inv-ala-supervision"]')), /Doesn’t include the 25 supervision hours the Core Program includes/);
       } else {
         const e = expectCT[name];
         assert.equal(await text(page, '[data-testid="inv-core-tuition"]'), '$3,465', tag);

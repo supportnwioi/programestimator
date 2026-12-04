@@ -573,3 +573,4 @@ body.finder .quick-result .result-ctas { flex-direction: row; justify-content: f
   .req-table th, .req-table td { padding: 5px 4px; }
   .req-table thead th { font-size: .64rem; letter-spacing: 0; }
 }
+.inv-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .inv-list dd { overflow-wrap: anywhere; }
