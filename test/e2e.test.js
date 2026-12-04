@@ -306,524 +306,182 @@ test('Admin: pricing changes affect new estimates and are recorded; settings are
 
 
 
-// ---------------------------------------------------------------- estimator v3 (default page). Fictional QA inputs only.
-const text = (page, sel) => page.textContent(sel);
-const squash = (t) => (t || '').replace(/\s+/g, ' ').trim();
-const itext = (page, sel) => page.innerText(sel);
-const KEY = 'nwioi-finder-v8';
-async function settled(page) { await page.waitForLoadState('networkidle'); await page.waitForTimeout(300); await page.waitForLoadState('networkidle'); }
-async function choose(page, cred) { await page.check(`input[name="path"][value="${cred}"]`); if (cred !== 'deciding') await page.waitForSelector('[data-testid="recommendation"]'); }
-async function openDetails(page) { if (!(await page.evaluate(() => document.getElementById('est-details')?.open))) await page.click('#est-details > summary'); }
-async function prior(page, { academic, unit, aasect, other, uncertain } = {}) {
-  if (unit) await page.check(`input[name="academicUnit"][value="${unit}"]`);
-  if (academic !== undefined) await page.fill('#prior-academic', String(academic));
-  if (aasect !== undefined) await page.fill('#prior-aasect', String(aasect));
-  if (other !== undefined) await page.fill('#prior-other', String(other));
-  if (uncertain !== undefined) {
-    if (!(await page.evaluate(() => document.getElementById('not-sure')?.open))) await page.click('#not-sure summary');
-    await page.fill('#prior-uncertain', String(uncertain));
-  }
-}
-async function openDetailed(page) { await openDetails(page); if (!(await page.evaluate(() => document.getElementById('by-category')?.open))) await page.click('#by-category summary'); }
-async function hours(page, k, v) { if (v === 0) await page.click(`[data-zero="${k}"]`); else await page.fill(`#${k}-num`, String(v)); }
-async function categories(page, core, skills, liveCore, liveSkills) {
-  await openDetailed(page);
-  if (core !== undefined) await hours(page, 'core', core);
-  if (skills !== undefined) await hours(page, 'skills', skills);
-  if (liveCore !== undefined) await page.fill('#live-core', String(liveCore));
-  if (liveSkills !== undefined) await page.fill('#live-skills', String(liveSkills));
-}
-async function supervision(page, ind, grp) {
-  await page.waitForSelector('#sup-hours');
-  if (!(await page.evaluate(() => document.getElementById('sup-hours').open))) await page.click('#sup-hours summary');
-  if (ind !== undefined) await page.fill('#sup-ind', String(ind));
-  if (grp !== undefined) await page.fill('#sup-grp', String(grp));
-}
-const sar = async (page, v) => { await page.waitForSelector('[data-testid="est-table"]', { state: 'attached' }); await openDetails(page); await page.check(`input[name="sar"][value="${v}"]`); };
+// ---------------------------------------------------------------- AASECT Certification Investment Planner (default page)
+// Fictional inputs only.
+const txt = (page, sel) => page.textContent(sel);
+const sq = (t) => (t || '').replace(/\s+/g, ' ').trim();
+async function pick(page, k) { await page.check(`input[name="path"][value="${k}"]`); await page.waitForSelector('[data-testid="sum-total"]'); }
+async function setNum(page, id, v) { await page.fill(`#${id}-num`, String(v)); }
+const val = (page, id) => txt(page, `[data-testid="${id}"]`);
 
-test('v3: one question; credential cards with one-line descriptions; result directly below inputs', async () => {
+test('planner: name, message, no account or email, three pathways', async () => {
   const page = await newPage(BASE2);
-  assert.match(await text(page, 'h1'), /How much time and money could your previous education save you\?/);
-  assert.match(await text(page, '[data-testid="tagline"]'), /NWIOI’s 99-hour program/);
-  for (const k of ['sex_therapist', 'sexuality_counselor', 'sexuality_educator']) assert.ok((await text(page, `[data-testid="summary-${k}"]`)).length > 30, k);
-  await choose(page, 'sex_therapist');
-  for (const id of ['#prior-academic', '#prior-aasect', '#prior-other']) assert.ok(await page.isVisible(id), id);
-  assert.equal(await page.isVisible('#prior-uncertain'), false, 'uncertain coursework sits in “Not sure what counts?”');
-  await page.click('#not-sure summary');
-  assert.ok(await page.isVisible('#prior-uncertain'));
-  assert.ok(await page.isVisible('[data-testid="academic-link"]'));
-  const xs = await page.evaluate(() => ['#prior-academic', '#prior-aasect', '#prior-other'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)));
-  assert.equal(new Set(xs).size, 1, `number fields aligned: ${xs}`);
-  const pq = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { none: r('[data-testid="prior-none"]').top, first: r('#prior-academic').top, unit: r('input[name="academicUnit"]').top, inp: r('#prior-academic').top }; });
-  assert.ok(pq.none < pq.first, 'no-coursework shortcut near the top');
-  assert.ok(Math.abs(pq.unit - pq.inp) < 30, 'unit selector beside the college input');
-  assert.equal(await page.isVisible('#core-num'), false, 'Detailed Review collapsed');
-  // Result follows the inputs and leads with savings; no recommendation engine or side-by-side comparison.
-  await settled(page);
-  const order = await page.evaluate(() => ['#prior-q', '[data-testid="recommendation"]', '[data-testid="r-supervision"]', '#est-details'].map((s) => document.querySelector(s)?.getBoundingClientRect().top));
-  assert.ok(order[0] < order[1] && order[1] < order[2] && order[2] < order[3], 'inputs → recommendation → supervision → details');
-  assert.equal(await page.locator('[data-testid="rec-path"], [data-testid="compare-table"], [data-testid="r-pathway"]').count(), 0);
-  const main = await page.textContent('main');
-  assert.doesNotMatch(main, /À La Carte|synchronous|link coming soon|clinical hours|caseload/i);
-  await page.close();
-});
-
-test('v3: still deciding shows a credential comparison', async () => {
-  const page = await newPage(BASE2);
-  await page.check('input[name="path"][value="deciding"]');
-  await page.waitForSelector('[data-testid="deciding-table"]');
-  const t = squash(await text(page, '[data-testid="deciding-table"]'));
-  assert.match(t, /Sex Therapist.*Sexuality Counselor.*Sexuality Educator/);
-  assert.match(t, /50 hours over at least 18 months/);
-  assert.match(t, /\$3,915, 9 months/);
-  await page.close();
-});
-
-test('v3: exact savings — Educator with 20 Core Knowledge hours avoids 20 hours and $700', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_educator');
-  await categories(page, 20, 0);
-  await sar(page, 'no');
-  await settled(page);
-  assert.equal(await text(page, '[data-testid="save-hours"]'), '20 hours');
-  assert.equal(await text(page, '[data-testid="save-dollars"]'), '$700');
-  assert.match(squash(await text(page, '[data-testid="savings-basis"]')), /51 hours \(\$1,785 at \$35 per hour\).*Program tuition doesn’t change/);
-  assert.equal(await text(page, '[data-testid="est-tuition"]'), '$3,915');
-  assert.equal(await text(page, '[data-testid="est-remaining"]'), '$1,085');
-  assert.equal(await text(page, '[data-testid="est-sar"]'), '$650');
-  assert.equal(squash(await text(page, '[data-testid="est-total"]')), '$5,650');
-  assert.match(squash(await text(page, '[data-testid="program-covers"]')), /9 months.*30 live hours are skills training/);
-  assert.match(squash(await text(page, '[data-testid="program-covers"]')), /6 monthly 5-hour workshops/);
-  await page.close();
-});
-
-test('v3: mixed sources 30 + 20 + 20 (half) = 60 hours; semester credits; unsure coursework pending', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_counselor');
-  await prior(page, { academic: 30, aasect: 20, other: 20 });
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="counted-hours"]')), /about 60 hours: 30 from college classes \+ 20 from AASECT-approved CE \+ 10 from other certifying-body CE \(half of 20 credits\)/);
-  assert.equal(await text(page, '[data-testid="save-hours"]'), '0–51 hours', 'unassigned hours → range on the same baseline');
-  assert.match(squash(await text(page, '[data-testid="savings-range"]')), /Your savings depend on how much of your prior coursework counts toward the 51 Core Knowledge hours you’d still need after the 99-hour program\. Enter your Core Knowledge hours to narrow the estimate/);
-  await openDetails(page);
-  await page.click('[data-testid="narrow-link"]');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'core-num', 'link opens Detailed Review at Core Knowledge');
-  // Unit switch converts instead of clearing: 30 hours → 2 credits.
-  await page.check('input[name="academicUnit"][value="credits"]');
-  await settled(page);
-  assert.equal(await page.inputValue('#prior-academic'), '2');
-  assert.match(await text(page, '[data-testid="credits-out"]'), /= 30 class hours/);
-  await page.check('input[name="academicUnit"][value="hours"]');
-  assert.equal(await page.inputValue('#prior-academic'), '30');
-  await prior(page, { uncertain: 7 });
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="pending"]')), /If your 7 unsure hours qualify/);
-  assert.equal(await page.inputValue('#prior-aasect'), '20', 'marking something uncertain keeps other values');
-  // Detailed Review replaces the quick total.
-  await categories(page, 51, 0);
-  await settled(page);
-  assert.equal(await text(page, '[data-testid="save-hours"]'), '51 hours');
-  assert.match(await text(page, '[data-testid="counted-hours"]'), /nothing is counted twice/);
-  await page.close();
-});
-
-test('v3: blank vs zero vs none-button with a notice when values are cleared', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sex_therapist');
-  await settled(page);
-  assert.match(await text(page, '[data-testid="result-body"]'), /Enter your prior coursework/);
-  await prior(page, { aasect: 5 });
-  await settled(page);
-  await page.click('[data-testid="prior-none"]');
-  await settled(page);
-  for (const id of ['#prior-academic', '#prior-aasect', '#prior-other', '#prior-uncertain']) assert.equal(await page.inputValue(id), '0', id); // uncertain is in the closed disclosure; value still set
-  assert.match(await text(page, '[data-testid="input-notice"]'), /cleared the numbers you had entered/);
-  assert.equal(await text(page, '[data-testid="save-hours"]'), '0 hours');
-  await page.close();
-});
-
-test('v3: contradictory live hours are flagged and not counted; Therapist 90/60 with zero live hours shows the live gaps', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_educator');
-  await categories(page, 51, 0, undefined, 30);
-  await settled(page);
-  assert.match(await text(page, '[data-testid="live-issue-skills"]'), /\S/);
-  assert.match(squash(await itext(page, '[data-testid="live-row-skills"]')), /30 0 \(you entered 30\)/);
-  await page.close();
-  const t = await newPage(BASE2);
-  await choose(t, 'sex_therapist');
-  await categories(t, 90, 60, 0, 0);
-  await sar(t, 'yes');
-  await settled(t);
-  assert.match(squash(await itext(t, '[data-testid="live-row-core"]')), /Core Knowledge 15 0 15 hours To be confirmed Unknown/);
-  assert.match(squash(await itext(t, '[data-testid="live-row-skills"]')), /30 0 30 hours 30 hours 0 hours/);
-  assert.match(squash(await text(t, '[data-testid="live-unresolved"]')), /live Core Knowledge.*cost is unknown/);
-  assert.equal(squash(await text(t, '[data-testid="est-total"]')), '$3,465');
-  assert.doesNotMatch(await text(t, '[data-testid="quick-result"]'), /no (additional )?education needed/i);
-  await t.close();
-});
-
-test('v3: credential switching keeps common answers and asks before moving track-specific hours', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_counselor');
-  await prior(page, { aasect: 12 });
-  await categories(page, 40, 50, undefined, 30);
-  await supervision(page, 10, 5);
-  await settled(page);
-  await choose(page, 'sex_therapist');
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="transfer-prompt"]')), /50 hours of .* 30 live skills class hours.*haven’t counted them for Sex Therapist/);
-  assert.equal(await page.inputValue('#prior-aasect'), '12', 'common prior coursework kept');
-  assert.equal(await page.inputValue('#core-num'), '40', 'Core Knowledge is common');
-  assert.equal(await page.inputValue('#skills-num'), '', 'skills not silently transferred');
-  assert.equal(await page.inputValue('#live-skills'), '');
-  await page.click('[data-testid="transfer-use"]');
-  await settled(page);
-  assert.equal(await page.inputValue('#skills-num'), '50');
-  assert.equal(await page.inputValue('#sup-ind'), '10');
-  // Going back restores the Counselor answers.
-  await choose(page, 'sexuality_counselor');
-  await settled(page);
-  assert.equal(await page.locator('[data-testid="transfer-prompt"]').count(), 0);
-  assert.equal(await page.inputValue('#live-skills'), '30');
-  await page.close();
-});
-
-test('v3: supervision caps, conditions, Educator package toggle; C/T inquiry; internal rates never shown', async () => {
-  const page = await newPage(BASE2);
-  const cases = { sex_therapist: [50, 25], sexuality_counselor: [30, 15], sexuality_educator: [25, 5] };
-  for (const [cred, [grp, left]] of Object.entries(cases)) {
-    await choose(page, cred);
-    await supervision(page, 0, grp);
-    await settled(page);
-    assert.match(squash(await text(page, '[data-testid="sup-remaining"]')), new RegExp(`Still needed: ${left} hours`), cred);
-  }
-  await supervision(page, 0, 100);
-  await settled(page);
-  assert.match(squash(await itext(page, '[data-testid="sup-table"]')), /Group 100 20 80 \(over the 20-hour group limit\)/);
-  assert.match(squash(await text(page, '[data-testid="sup-conditions"]')), /hours estimate only.*9 months.*contract/);
-  assert.match(squash(await text(page, '[data-testid="sup-toggle"]')), /\$2,250/);
-  await categories(page, 0, 0);
-  await sar(page, 'no');
-  await settled(page);
-  assert.equal(await page.locator('[data-testid="combined"]').count(), 0, 'never auto-added');
-  await page.check('[data-include-sup]');
-  await settled(page);
-  assert.equal(squash(await text(page, '[data-testid="combined-total"]')), '$8,600');
-  assert.match(squash(await text(page, '[data-testid="offering-full"]')), /5 individual hours and 20 group hours in 10 2-hour sessions/);
-  assert.equal(squash(await text(page, '[data-testid="est-total"]')), '$6,350', 'education estimate unchanged');
-  await page.uncheck('[data-include-sup]');
-  await settled(page);
-  assert.equal(await page.locator('[data-testid="combined"]').count(), 0);
-  await choose(page, 'sexuality_counselor');
-  await settled(page);
-  assert.match(squash(await text(page, '[data-testid="sup-requirement"]')), /Sexuality Counselor Supervisor or an AASECT Certified Sex Therapist Supervisor/);
-  assert.equal(await page.locator('[data-testid="supervision-inquiry"]').count(), 1);
+  assert.equal(await txt(page, 'h1'), 'AASECT Certification Investment Planner');
+  assert.match(await txt(page, '.subtitle'), /Your Education\. Your Pathway\. Your Savings\./);
+  assert.match(await txt(page, '.lede'), /You’ve already invested in your education/);
+  assert.deepEqual(await page.$$eval('input[name="path"]', (els) => els.map((e) => e.value)), ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']);
+  assert.equal(await page.locator('input[type="email"], input[name*="mail" i]').count(), 0, 'no email field');
+  await pick(page, 'sex_therapist');
   const body = await page.textContent('body');
-  for (const leak of ['$150', '4,500', '$4500', 'per instructor']) assert.ok(!body.includes(leak), `page shows ${leak}`);
+  for (const gone of ['À La Carte', 'Tier', 'payment plan', 'Equity Scholarship', '585', 'coordination', '$150', '4,500']) assert.ok(!body.includes(gone), `page shows ${gone}`);
   await page.close();
 });
 
-test('v3: SAR states', async () => {
+test('planner: zero prior education → the Core may fit; numbers update instantly without a submit button', async () => {
   const page = await newPage(BASE2);
-  await choose(page, 'sexuality_counselor');
-  await categories(page, 0, 0);
-  await sar(page, 'yes'); await settled(page);
-  assert.match(await text(page, '[data-testid="est-sar"]'), /\$0 \(completed\)/);
-  assert.equal(squash(await text(page, '[data-testid="est-total"]')), '$5,250');
-  await sar(page, 'no'); await settled(page);
-  assert.equal(await text(page, '[data-testid="est-sar"]'), '$650');
-  assert.equal(squash(await text(page, '[data-testid="est-total"]')), '$5,900');
-  await sar(page, 'unsure'); await settled(page);
-  assert.match(await text(page, '[data-testid="est-sar"]'), /Possibly \$650/);
-  assert.match(await text(page, '[data-testid="sar-condition"]'), /haven’t already attended .*14 hours/);
+  await pick(page, 'sexuality_counselor');
+  assert.equal(await page.locator('button[type="submit"], input[type="submit"]').count(), 0);
+  assert.equal(await val(page, 'rec'), 'Our 99-CEU Core may be a good fit for your remaining educational needs.');
+  assert.equal(await val(page, 'sum-edu'), '$6,255');
+  assert.equal(await val(page, 'sum-sar'), '$650');
+  assert.equal(await val(page, 'sum-total'), '$6,905');
+  assert.match(sq(await val(page, 'sum-sup')), /Not included/);
+  assert.match(await val(page, 'sup-excluded'), /isn’t included in this total\. AASECT still requires it/);
+  await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15);
+  assert.equal(await val(page, 'rem-core'), '0 hours', 'updates on input');
+  assert.match(await val(page, 'rec'), /You may not need a full certification education program/);
+  assert.equal(await val(page, 'edu-savings'), '$3,402');
+  assert.equal(await val(page, 'sum-edu'), '$2,268');
   await page.close();
 });
 
-test('v3: payment plans and scholarship behind a disclosure, with the price basis named', async () => {
+test('planner: sliders, live hours capped by category, remaining live hours and progress bar', async () => {
   const page = await newPage(BASE2);
-  await choose(page, 'sexuality_educator');
-  await settled(page);
-  assert.equal(await page.isVisible('[data-testid="payments"]'), false, 'secondary disclosure');
-  await openDetails(page);
-  await page.click('#pay-more summary');
-  assert.equal(await text(page, '[data-testid="pay-full-total"]'), '$3,719.25');
-  assert.match(await text(page, '[data-testid="pay-full-basis"]'), /5% off program tuition \(\$3,915\)/);
-  assert.equal(await text(page, '[data-testid="pay-m12-total"]'), '$3,836.70');
-  assert.match(squash(await text(page, '[data-testid="pay-m12"]')), /final payment/);
-  await page.click('#equity summary');
-  assert.equal(await text(page, '[data-testid="equity-total"]'), '$3,719.25');
-  assert.match(await text(page, '[data-testid="price-note"]'), /Taxes and processing fees/);
+  await pick(page, 'sex_therapist');
+  await page.locator('#core').fill('60');
+  await page.locator('#skills').fill('20');
+  await setNum(page, 'coreLive', 70);
+  assert.equal(await page.inputValue('#coreLive-num'), '60', 'live can’t exceed the category');
+  await setNum(page, 'skillsLive', 5);
+  assert.deepEqual([await val(page, 'rem-core'), await val(page, 'rem-skills'), sq(await val(page, 'rem-live'))], ['30 hours', '40 hours', '25 hours']);
+  assert.match(sq(await page.innerText('.edu-progress')), /80 hours potentially complete 70 hours remaining of 150/);
+  const w = await page.$eval('.edu-progress .pbar-seg.done', (el) => el.style.width);
+  assert.equal(Math.round(parseFloat(w)), 53);
   await page.close();
 });
 
-test('v3: both Start Over controls clear the estimate and saved answers, including after reload', async () => {
-  for (const which of ['start-over', 'start-over-bottom']) {
-    const page = await newPage(BASE2);
-    await choose(page, 'sexuality_educator');
-    await prior(page, { aasect: 12, other: 8 });
-    await sar(page, 'yes');
-    await supervision(page, 1, 4);
-    await openDetailed(page);
-    await page.setInputFiles('#doc-file', sample('ce-certificate-sensate-focus.txt'));
-    await page.waitForSelector('[data-add-doc]');
-    await settled(page);
-    assert.ok(await page.evaluate((k) => sessionStorage.getItem(k), KEY), 'state saved before reset');
-    await page.click(`[data-testid="${which}"]`);
-    await page.waitForTimeout(400);
-    assert.equal(await page.evaluate((k) => sessionStorage.getItem(k), KEY), null, which);
-    assert.equal(await page.locator('[data-testid="quick-result"], [data-testid="doc-list"], #by-category').count(), 0);
-    await page.reload();
-    await page.waitForSelector('input[name="path"]');
-    assert.equal(await page.locator('input[name="path"]:checked').count(), 0, 'nothing restored after reload');
-    await choose(page, 'sexuality_educator');
-    for (const id of ['#prior-aasect', '#prior-other', '#sup-ind', '#sup-grp']) assert.equal(await page.inputValue(id), '', `${id} empty`);
-    await page.close();
-  }
-});
-
-test('v3: document upload — corrected retention wording; suggestions added without double counting', async () => {
+test('planner: academic, AASECT and non-AASECT education together; units; switching back to sliders', async () => {
   const page = await newPage(BASE2);
-  await choose(page, 'sex_therapist');
-  await openDetailed(page);
-  assert.match(squash(await text(page, '[data-testid="doc-upload"]')), /reads the file to suggest hours, then discards it.*sample or fictional documents only/);
-  await page.setInputFiles('#doc-file', sample('ce-certificate-sensate-focus.txt'));
-  await page.waitForSelector('[data-add-doc]');
-  await page.click('[data-add-doc]');
-  await settled(page);
-  assert.equal(await page.inputValue('#prior-aasect'), '6');
-  assert.equal(await page.locator('[data-add-doc]').count(), 0, 'can’t add the same item twice');
+  await pick(page, 'sexuality_counselor');
+  await page.click('#detail summary');
+  await page.check('input[name="unit"][value="credits"]');
+  await page.fill('[data-detail="academicCore"]', '2');
+  await page.fill('[data-detail="aasectCore"]', '20');
+  await page.fill('[data-detail="otherCore"]', '20');
+  assert.equal(await page.inputValue('#core-num'), '60', '30 + 20 + 10');
+  assert.equal(await page.isDisabled('#core'), true, 'slider follows the detailed entry');
+  assert.equal(await val(page, 'rem-core'), '30 hours');
+  await page.click('[data-mode="simple"]');
+  assert.equal(await page.isDisabled('#core'), false);
   await page.close();
 });
 
-test('v3: individual courses stay available as a secondary option', async () => {
+test('planner: supervision optional; group limits; primary supervisor; individual cheaper; rates editable', async () => {
   const page = await newPage(BASE2);
-  await choose(page, 'sex_therapist');
-  await categories(page, 15, 10);
-  await sar(page, 'no');
-  await settled(page);
-  await openDetails(page);
-  await page.click('#individual summary');
-  assert.match(squash(await text(page, '[data-testid="individual-estimate"]')), /about 125 hours/);
-  await page.click('[data-testid="ala-action"]');
-  await page.waitForSelector('#ala-flow');
-  await settled(page);
-  assert.equal(await text(page, '[data-testid="price-alaCarte"]'), '$4,375');
+  await pick(page, 'sex_therapist');
+  assert.equal(await page.isVisible('#supInd'), false, 'optional and collapsed');
+  await page.check('[data-include-sup]');
+  assert.match(await txt(page, '#sup-body'), /You are not required to purchase supervision through NWIOI for the Counselor or Therapist pathways/);
+  assert.match(await txt(page, '#sup-body'), /planning assumptions, not NWIOI prices/);
+  assert.deepEqual([await val(page, 'sup-ind'), await val(page, 'sup-grp'), await val(page, 'sup-prim'), await val(page, 'sup-total')], ['25', '25', '20', '$6,250']);
+  await setNum(page, 'supGrp', 50);
+  assert.deepEqual([await val(page, 'sup-ind'), await val(page, 'sup-grp')], ['25', '0'], 'group never replaces individual');
+  await setNum(page, 'supGrp', 0); await setNum(page, 'supInd', 25);
+  assert.equal(await val(page, 'sup-prim'), '20', 'primary hours still needed');
+  await setNum(page, 'supPrim', 20);
+  assert.equal(await val(page, 'sup-prim'), '0');
+  await page.fill('[data-rate="individualRate"]', '60');
+  assert.deepEqual([await val(page, 'sup-ind'), await val(page, 'sup-grp'), await val(page, 'sup-savings')], ['25', '0', '$0'], 'individual cheaper → all individual');
+  assert.match(await val(page, 'sup-explain'), /Individual supervision costs the same or less/);
+  assert.match(await txt(page, '#sup-body'), /most economical arrangement isn’t necessarily the best professional or educational fit/);
+  await page.check('[data-sup-flag="exception"]');
+  assert.match(await txt(page, '#sup-body'), /10\+ years/);
   await page.close();
 });
 
-test('v3 (public): approved prices, preview-only price override ignored, no preview notice', async () => {
-  const page = await newPage(`${BASE}/?educatorTuition=4200`);
-  await choose(page, 'sexuality_educator');
-  await settled(page);
-  assert.equal(await text(page, '[data-testid="est-tuition"]'), '$3,915');
-  assert.doesNotMatch(await page.textContent('main'), /Preview|Placeholder/);
+test('planner: group rate per session with an editable session length; Educator arrangement', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_educator');
+  await page.check('[data-include-sup]');
+  assert.equal(await val(page, 'sup-total'), '$2,375');
+  await page.check('input[name="groupMode"][value="session"]');
+  await page.fill('[data-rate="groupRate"]', '150');
+  await page.fill('[data-rate="sessionHours"]', '2');
+  assert.match(sq(await val(page, 'sup-grp')), /20 \(10 sessions\)/);
+  assert.equal(await val(page, 'sup-total'), '$2,375');
+  await page.check('[data-arrangement]');
+  assert.equal(await val(page, 'sup-total'), '$2,250');
+  await setNum(page, 'supGrp', 4);
+  assert.equal(await page.isDisabled('[data-arrangement]'), true, 'full arrangement only before supervision starts');
+  assert.ok(!(await page.textContent('#sup-body')).includes('not required to purchase supervision through NWIOI'), 'Educator keeps its own arrangement wording');
   await page.close();
-  const prev = await newPage(`${BASE2}/?educatorTuition=4200`);
-  await choose(prev, 'sexuality_educator');
-  await settled(prev);
-  assert.equal(await text(prev, '[data-testid="est-tuition"]'), '$4,200', 'preview can compare prices');
-  await prev.close();
 });
 
-test('v3: desktop, tablet and phone — all three credentials, no horizontal scroll, tappable controls', async () => {
-  for (const opts of [{ viewport: { width: 1440, height: 1000 } }, { ...devices['iPad (gen 7)'] }, { ...devices['iPhone 13'] }]) {
+test('planner: SAR completed and not completed; summary savings by category', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_counselor');
+  await setNum(page, 'core', 60); await setNum(page, 'coreLive', 10); await setNum(page, 'skills', 20); await setNum(page, 'skillsLive', 5);
+  await page.check('[data-include-sup]');
+  await setNum(page, 'supInd', 5); await setNum(page, 'supGrp', 5);
+  await page.fill('[data-sar-budget]', '500');
+  assert.equal(await val(page, 'sum-sar'), '$500');
+  await page.check('[data-sar-done]');
+  assert.equal(await val(page, 'sum-sar'), '$0');
+  assert.equal(await page.isVisible('[data-sar-budget]'), false);
+  assert.deepEqual([await val(page, 'sum-edu'), await val(page, 'sum-sup'), await val(page, 'sum-total')], ['$2,646', '$2,500', '$5,146']);
+  assert.deepEqual([await val(page, 'sum-save-edu'), await val(page, 'sum-save-sup'), await val(page, 'sum-save-total')], ['$3,024', '$1,000', '$4,024']);
+  await page.close();
+});
+
+test('planner: switching pathways keeps Core Knowledge, resets pathway-specific answers', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_counselor');
+  await setNum(page, 'core', 40); await setNum(page, 'skills', 30);
+  await page.check('[data-include-sup]'); await setNum(page, 'supInd', 10);
+  await pick(page, 'sex_therapist');
+  assert.equal(await page.inputValue('#core-num'), '40');
+  assert.equal(await page.inputValue('#skills-num'), '0', 'skills training differs by pathway');
+  assert.equal(await page.inputValue('#supInd-num'), '0');
+  assert.match(await txt(page, '#sup-body'), /50 hours/);
+  await page.close();
+});
+
+test('planner: CTAs use the verified admissions links; results without personal information; start over clears saved answers', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_educator');
+  assert.equal(await page.getAttribute('[data-testid="cta-book"]', 'href'), 'https://calendar.app.google/Ev9VQzLrNqJphaKt5');
+  assert.equal(await txt(page, '[data-testid="cta-book"]'), 'Book a Free Admissions Call');
+  assert.equal(await txt(page, '[data-testid="cta-offerings"]'), 'Explore NWIOI’s Educational Offerings');
+  assert.equal(await page.getAttribute('[data-testid="cta-review"]', 'href'), 'https://student.nwioi.com/inquire');
+  for (const line of ['Don’t pay twice for education you’ve already completed.', 'Don’t commit to a full program before understanding what you actually need.', 'Your education. Your supervisor. Your certification journey.']) assert.ok((await page.textContent('main')).includes(line), line);
+  await setNum(page, 'core', 20);
+  await page.reload(); await page.waitForSelector('[data-testid="sum-total"]');
+  assert.equal(await page.inputValue('#core-num'), '20', 'kept in this browser tab');
+  await page.click('[data-testid="start-over"]');
+  assert.equal(await page.locator('input[name="path"]:checked').count(), 0);
+  await page.reload(); await page.waitForSelector('input[name="path"]');
+  assert.equal(await page.locator('input[name="path"]:checked').count(), 0, 'nothing restored after start over');
+  await page.close();
+});
+
+test('planner: desktop and phones — no horizontal scroll; sticky summary on phones never covers a focused field', async () => {
+  for (const opts of [{ viewport: { width: 1440, height: 900 } }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, { viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true }]) {
     const page = await browser.newPage(opts);
     page.on('pageerror', (e) => { throw e; });
     await page.goto(BASE2);
-    assert.equal(await page.getAttribute('[data-testid="back-home"]', 'href'), 'https://www.nwioi.com');
-    for (const cred of ['sex_therapist', 'sexuality_counselor', 'sexuality_educator']) {
-      await choose(page, cred);
-      await prior(page, { aasect: 10, other: 20 });
-      await settled(page);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `no horizontal scroll (${cred})`);
+    for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
+      await pick(page, k);
+      await page.check('[data-include-sup]');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `${opts.viewport.width}px ${k}`);
     }
-    await page.check('[data-include-sup]');
-    await settled(page);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
-    await page.click('[data-testid="prior-none"]');
-    await settled(page);
-    for (const id of ['start-over', 'start-over-bottom', 'next-step']) assert.ok((await page.locator(`[data-testid="${id}"]`).boundingBox()).height >= 40, id);
-    await page.close();
-  }
-});
-
-test('v3.1: wider screens — bar hides while a field is focused', async () => {
-  const page = await newPage(BASE2, { viewport: { width: 1100, height: 800 } });
-  await choose(page, 'sex_therapist');
-  await page.click('[data-testid="prior-none"]');
-  await settled(page);
-  await openDetails(page);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await page.waitForTimeout(400);
-  assert.ok(await page.isVisible('#price-bar'), 'bar shows after the result scrolls away');
-  await page.focus('#prior-aasect');
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await page.waitForTimeout(400);
-  assert.equal(await page.isVisible('#price-bar'), false, 'hidden while typing');
-  await page.close();
-});
-
-test('v3.1: dark-mode devices — page stays light; notices and all text keep readable contrast', async () => {
-  for (const width of [390, 320, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: 'dark' });
-    page.on('pageerror', (e) => { throw e; });
-    await page.goto(BASE2);
-    await choose(page, 'sex_therapist');
-    await prior(page, { aasect: 20 });
-    await categories(page, 30, undefined, 40);
-    await settled(page);
-    const low = await page.evaluate(() => {
-      const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
-      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return parse(c); } return [255, 255, 255]; };
-      const out = [];
-      for (const el of document.querySelectorAll('main *')) {
-        if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-        const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
-        const a = lum(parse(getComputedStyle(el).color)), b = lum(bgOf(el));
-        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-        if (ratio < 3) out.push(`${ratio.toFixed(2)} "${el.textContent.trim().slice(0, 40)}"`);
-      }
-      return out;
-    });
-    assert.deepEqual(low, [], `${width}px dark mode: low-contrast text`);
-    assert.equal(await page.$eval('.notice.warn', (e) => getComputedStyle(e).backgroundColor), 'rgb(251, 241, 220)', 'preview notice stays light');
-    await page.close();
-  }
-});
-
-test('v3.2: desktop — recommendation directly below the inputs; SAR inside the cost breakdown; Detailed Review collapsed', async () => {
-  const page = await newPage(BASE2, { viewport: { width: 1440, height: 1000 } });
-  await choose(page, 'sexuality_counselor');
-  await page.click('[data-testid="prior-none"]');
-  await settled(page);
-  const y = (sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
-  assert.ok(await y('#prior-other') < await y('[data-testid="recommendation"]'));
-  await openDetails(page);
-  assert.equal(await page.evaluate(() => document.getElementById('by-category').open), false);
-  assert.equal(await page.locator('[data-testid="est-table"] input[name="sar"]').count(), 3, 'SAR question in the breakdown');
-  await page.check('#sar-yes');
-  await settled(page);
-  assert.match(await text(page, '[data-testid="est-sar"]'), /\$0 \(completed\)/);
-  assert.equal(await page.isChecked('#sar-yes'), true, 'answer kept after the estimate refreshes');
-  assert.equal(await page.locator('[data-testid="rec-sar"]').count(), 0, 'recommendation drops the SAR add-on once completed');
-  await page.close();
-});
-
-// ---------------------------------------------------------------- v4: one recommendation (fictional inputs)
-const recText = async (page) => { await settled(page); return squash(await page.innerText('[data-testid="recommendation"]')); };
-
-test('v4: no prior coursework → 99-hour program, with one reason, a cost and one next step', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sex_therapist');
-  assert.match(await recText(page), /Enter your prior coursework/);
-  await page.click('[data-testid="prior-none"]');
-  await settled(page);
-  assert.equal(await text(page, '[data-testid="rec-title"]'), 'NWIOI’s 99-hour Core Education Program');
-  assert.match(await text(page, '[data-testid="rec-reason"]'), /30 live skills class hours you still need/);
-  assert.equal(await text(page, '[data-testid="rec-cost"]'), '$5,250');
-  assert.match(await text(page, '[data-testid="rec-sar"]'), /\+ \$650 if you need SAR/);
-  assert.equal(await page.locator('[data-testid="recommendation"] a.btn').count(), 1, 'one next step');
-  assert.equal(await text(page, '[data-testid="next-step"]'), 'Apply to the program');
-  assert.equal(await page.evaluate(() => document.getElementById('est-details').open), false, 'details collapsed');
-  await page.close();
-});
-
-test('v4: rough coursework → one follow-up at a time; answers can be changed; then individual courses', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_counselor');
-  await prior(page, { academic: 30, aasect: 20, other: 20 });
-  assert.match(await recText(page), /About how many of those hours were on Core Knowledge topics\?/);
-  assert.equal(await page.locator('[data-testid="rec-title"]').count(), 0, 'no recommendation yet');
-  assert.match(await recText(page), /Have my prior coursework reviewed/);
-  await page.fill('#followup-core', '40');
-  await page.click('[data-testid="followup-submit"]');
-  assert.match(await recText(page), /Have you already completed 30 hours of live skills training classes\?/);
-  await page.check('#lsd-no');
-  assert.equal(await (await recText(page), text(page, '[data-testid="rec-title"]')), 'NWIOI’s 99-hour Core Education Program');
-  assert.equal(await text(page, '[data-testid="rec-cost"]'), '$3,850');
-  assert.match(await text(page, '[data-testid="rec-told"]'), /40 Core Knowledge hours; live skills classes not yet completed/);
-  await page.click('[data-testid="change-answers"]');
-  await settled(page);
-  assert.equal(await page.inputValue('#followup-core'), '40', 'previous answer prefilled');
-  await page.click('[data-testid="followup-submit"]');
-  await settled(page);
-  await page.check('#lsd-yes');
-  await recText(page);
-  assert.equal(await text(page, '[data-testid="rec-title"]'), 'Individual courses (à la carte)');
-  assert.equal(await text(page, '[data-testid="rec-cost"]'), '$3,150');
-  assert.match(await text(page, '[data-testid="rec-reason"]'), /cost less than the 99-hour program \(\$3,850\)/);
-  assert.equal(await text(page, '[data-testid="next-step"]'), 'Plan my courses with admissions');
-  await page.close();
-});
-
-test('v4: only unsure coursework → offer a prior-coursework review', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sex_therapist');
-  await prior(page, { uncertain: 12 });
-  assert.match(await recText(page), /Admissions can review your coursework/);
-  assert.equal(await text(page, '[data-testid="review-cta"]'), 'Have my prior coursework reviewed');
-  await page.close();
-});
-
-test('v4: Add NWIOI supervision sits directly under the recommendation and never changes it', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_educator');
-  await categories(page, 20, 0);
-  await sar(page, 'no');
-  const before = await recText(page);
-  assert.match(before, /99-hour Core Education Program.*\$5,650/);
-  const y = (sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
-  assert.ok(await y('[data-testid="recommendation"]') < await y('#supervision') && await y('#supervision') < await y('#est-details'), 'recommendation → supervision → details');
-  assert.match(await text(page, '[data-testid="sup-toggle"]'), /Add NWIOI supervision\s*\$2,250/);
-  assert.equal(await page.locator('[data-testid="combined"]').count(), 0, 'not added until selected');
-  await page.check('[data-include-sup]');
-  await settled(page);
-  assert.equal(squash(await text(page, '[data-testid="combined-total"]')), '$7,900');
-  assert.match(squash(await text(page, '[data-testid="combined-note"]')), /\(\$5,650\) \+ NWIOI supervision \(\$2,250\)/);
-  assert.equal(await recText(page), before, 'recommendation unchanged by supervision');
-  await page.uncheck('[data-include-sup]');
-  await settled(page);
-  assert.equal(await page.locator('[data-testid="combined"]').count(), 0);
-  await choose(page, 'sex_therapist');
-  await settled(page);
-  assert.equal(await page.locator('[data-include-sup]').count(), 0, 'no unconfirmed package price');
-  assert.equal(await page.locator('[data-testid="supervision-inquiry"]').count(), 1);
-  const body = await page.textContent('body');
-  for (const leak of ['$150', '4,500', 'per instructor']) assert.ok(!body.includes(leak), leak);
-  await page.close();
-});
-
-test('v4: detailed calculations stay behind See estimate details', async () => {
-  const page = await newPage(BASE2);
-  await choose(page, 'sexuality_counselor');
-  await prior(page, { academic: 30, aasect: 20, other: 20 });
-  await settled(page);
-  for (const id of ['[data-testid="save-hours"]', '[data-testid="est-table"]', '[data-testid="live-table"]', '#by-category']) assert.equal(await page.isVisible(id), false, `${id} hidden`);
-  await openDetails(page);
-  assert.ok(await page.isVisible('[data-testid="est-table"]'));
-  assert.equal(await text(page, '[data-testid="save-dollars"]'), '$0–$1,785');
-  await page.close();
-});
-
-test('v4: phones — recommendation right below the inputs, supervision under it, nothing covers it', async () => {
-  for (const width of [390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: 700 }, isMobile: true, hasTouch: true });
-    page.on('pageerror', (e) => { throw e; });
-    await page.goto(BASE2);
-    await choose(page, 'sexuality_educator');
-    await page.click('[data-testid="prior-none"]');
-    await settled(page);
-    const y = (sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
-    assert.ok(await y('#prior-other') < await y('[data-testid="recommendation"]') && await y('[data-testid="recommendation"]') < await y('#supervision'));
-    await page.check('[data-include-sup]');
-    await settled(page);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `${width}: no horizontal scroll`);
-    for (const frac of [0.3, 0.6, 1]) {
-      await page.evaluate((f) => window.scrollTo(0, document.documentElement.scrollHeight * f), frac);
-      await page.waitForTimeout(150);
-      assert.equal(await page.isVisible('#price-bar'), false);
+    const phone = opts.viewport.width < 900;
+    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 400); });
+    await page.waitForTimeout(300);
+    assert.equal(await page.isVisible('[data-testid="bar-total"]'), phone, 'sticky summary only on phones');
+    for (const id of ['#core-num', '#supInd-num', '[data-rate="individualRate"]', '[data-sar-budget]']) {
+      await page.focus(id); await page.waitForTimeout(300);
+      const covered = await page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(t && t.closest('#summary-bar')); }, id);
+      assert.equal(covered, false, `${opts.viewport.width}px: ${id} covered`);
     }
     await page.close();
   }

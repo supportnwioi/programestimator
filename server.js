@@ -1,4 +1,5 @@
 import express from 'express';
+import { plannerConfig } from './src/planner.js';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -34,6 +35,13 @@ function publicRuleset(r) {
 }
 
 app.get('/health', (req, res) => res.json({ ok: true }));
+
+// AASECT Certification Investment Planner: requirements (from the verified rulesets), public prices and links.
+app.get('/api/planner-config', (req, res) => {
+  const order = ['sexuality_educator', 'sexuality_counselor', 'sex_therapist'];
+  const rulesets = order.map((p) => store.rulesets.active(p)).filter((r) => r && r.enabled && r.status === 'approved');
+  res.json(plannerConfig(rulesets, { preview: isPreview(req) }));
+});
 
 // Placeholder links and unconfirmed prices are never shown to the public. A
 // signed-in admin sees them in preview mode, clearly labeled.

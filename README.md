@@ -53,6 +53,17 @@ node --test test/e2e.test.js    # full browser flow for all three paths (Playwri
 
 AI is used only to summarize documents, extract course details and **explicitly stated** hours, and suggest areas. If the model returns hours that the document doesn't state, they are discarded and the student gets a follow-up question. All counting and pricing is done in application code.
 
+## AASECT Certification Investment Planner (default page, `investment-planner` branch)
+
+The default page is a free, independent planning tool: **AASECT Certification Investment Planner**, with the subtitle "Your Education. Your Pathway. Your Savings." It needs no account or email address, and everything is calculated in the browser as the visitor moves a slider.
+
+- `public/planner-engine.js` is the calculation engine: pure functions shared by the browser and the unit tests.
+- `public/planner.js` and `public/planner.css` are the page.
+- `src/planner.js` builds each pathway's requirements from the verified rulesets. It's served at `/api/planner-config`, together with the public prices and links in `config/planner.json`.
+- Sections: pathway, previous education (sliders, with optional detailed entry by source), optional supervision (sliders, the student's own rates, an optimizer), SAR, a summary with savings, and calls to action. On phones, a compact sticky summary shows the remaining investment.
+- Requirements, sources, verification date, rules and items that need individual review are documented in `docs/planner-requirements-and-sources.md`.
+- The previous estimator UI is preserved on the branch `archive/estimator-v4-recommendation`. The internal detailed estimator (`/detailed`) and admin pages are unchanged.
+
 ## Version 4 preview: one recommendation
 
 After a student enters their prior coursework, the page shows **one recommendation**: NWIOI's 99-hour Core Program or individual courses (à la carte). It gives one short reason, an estimated cost and one next step ("Apply to the program" or "Plan my courses with admissions").

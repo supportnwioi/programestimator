@@ -1,0 +1,51 @@
+{
+  "_note": "Public planner settings. Everything here is shown to visitors or used in their browser: no internal fees, compensation or revenue figures belong in this file.",
+  "pricing": {
+    "ceuRate": 35,
+    "taxRate": 0.08,
+    "ceuRateWithTax": 37.8,
+    "core": {
+      "ceus": 99,
+      "liveHours": 30,
+      "asyncHours": 69,
+      "tuitionWithTax": 4327.2,
+      "covers": {
+        "core": 39,
+        "coreLive": 0,
+        "skills": 60,
+        "skillsLive": 30
+      },
+      "fitMinUsefulCeus": 75
+    }
+  },
+  "sar": {
+    "defaultBudget": 650
+  },
+  "supervision": {
+    "defaults": {
+      "individualPerHour": 175,
+      "groupPerHour": 75,
+      "groupSessionHours": {
+        "default": 1,
+        "sexuality_educator": 2
+      }
+    },
+    "educatorArrangement": {
+      "path": "sexuality_educator",
+      "title": "NWIOI Sexuality Educator supervision",
+      "individualHours": 5,
+      "groupHours": 20,
+      "groupSessions": 10,
+      "groupSessionHours": 2,
+      "price": 2250,
+      "description": "5 individual hours with your primary supervisor and 20 group hours in ten 2-hour sessions."
+    }
+  },
+  "links": {
+    "bookCall": "https://calendar.app.google/Ev9VQzLrNqJphaKt5",
+    "offerings": "https://www.nwioi.com/aasect-certification",
+    "review": "https://student.nwioi.com/inquire"
+  },
+  "requirementsCheckedAt": "2026-12-04",
+  "requirementsCheckedLabel": "December 4, 2026"
+}
