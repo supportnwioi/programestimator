@@ -494,6 +494,7 @@ body.finder, :root:not([data-theme="light"]) body.finder, :root[data-theme="dark
   --bg: #ffffff; --surface: #ffffff; --surface-2: #f6efe7; --text: #201c19; --muted: #5b524a; --line: #e8e2da;
   --accent: #3d2118; --accent-ink: #ffffff; --accent-soft: #f6efe7; --ok: #384034; --ok-soft: #ecefe8;
   --btn-bg: #d3a468; --btn-ink: #261a0d; --btn-hover: #e0b987;
+  --warn: #8a5a00; --warn-soft: #fbf1dc; --info: #1f5f8b; --info-soft: #e7f0f8; --danger: #a8321f;
   --serif: 'Baskervville', Georgia, serif;
   --shadow: none;
   font-family: 'Manrope', Arial, sans-serif;

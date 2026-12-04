@@ -679,3 +679,32 @@ test('v3.1: wider screens — bar hides while a field is focused', async () => {
   assert.equal(await page.isVisible('#price-bar'), false, 'hidden while typing');
   await page.close();
 });
+
+test('v3.1: dark-mode devices — page stays light; notices and all text keep readable contrast', async () => {
+  for (const width of [390, 320, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: 'dark' });
+    page.on('pageerror', (e) => { throw e; });
+    await page.goto(BASE2);
+    await choose(page, 'sex_therapist');
+    await prior(page, { aasect: 20 });
+    await categories(page, 30, undefined, 40);
+    await settled(page);
+    const low = await page.evaluate(() => {
+      const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return parse(c); } return [255, 255, 255]; };
+      const out = [];
+      for (const el of document.querySelectorAll('main *')) {
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        const a = lum(parse(getComputedStyle(el).color)), b = lum(bgOf(el));
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (ratio < 3) out.push(`${ratio.toFixed(2)} "${el.textContent.trim().slice(0, 40)}"`);
+      }
+      return out;
+    });
+    assert.deepEqual(low, [], `${width}px dark mode: low-contrast text`);
+    assert.equal(await page.$eval('.notice.warn', (e) => getComputedStyle(e).backgroundColor), 'rgb(251, 241, 220)', 'preview notice stays light');
+    await page.close();
+  }
+});
