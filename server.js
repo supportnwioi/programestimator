@@ -52,7 +52,8 @@ app.get('/api/config', (req, res) => {
   const paths = Object.values(activeRulesets()).map(publicRuleset);
   const catalog = store.tracks.get() || {};
   const examples = { core: catalog.coreKnowledgeExample || '', skills: Object.fromEntries(Object.entries(catalog.credentials || {}).map(([k, v]) => [k, v.skillsExample || ''])) };
-  res.json({ paths, links: publicLinks(s, preview), preview, examples, tierNames: catalog.tierNames, philosophy: catalog.philosophy || null, documentReview: aiAvailable() ? 'ai' : 'offline-demo' });
+  const trackInfo = Object.fromEntries(Object.entries(catalog.credentials || {}).map(([k, v]) => [k, { ...(v.trackInfo || {}), tuition: v.core?.status === 'approved' || preview ? v.core?.tuition ?? null : null, durationMonths: v.core?.durationMonths ?? null }]));
+  res.json({ paths, links: publicLinks(s, preview), preview, examples, tierNames: catalog.tierNames, philosophy: catalog.philosophy || null, trackInfo, documentReview: aiAvailable() ? 'ai' : 'offline-demo' });
 });
 
 // Track finder: recommend an NWIOI tier for a credential and price it.
@@ -74,7 +75,7 @@ app.post('/api/track-estimate', (req, res) => {
     includeSupervision: b.includeSupervision === true, tuitionOverride: b.tuitionOverride ?? null, supervision: val(b.supervision), sar: b.sar ?? null, supervisionWhere: b.supervisionWhere ?? null,
     additional: { nwioiCeus: a.nwioiCeus ?? null, outsideCost: a.outsideCost ?? null },
     alaCarte: { coreCeus: m.coreCeus ?? null, skillsCeus: m.skillsCeus ?? null, sar: typeof m.sar === 'boolean' ? m.sar : null, individualHours: m.individualHours ?? null, groupSessions: m.groupSessions ?? null },
-  }, { preview: isPreview(req), links: { booking: s.schedulingUrl, calendar: s.calendarUrl, contact: s.contactUrl } });
+  }, { preview: isPreview(req), links: { booking: s.schedulingUrl, calendar: s.calendarUrl, enroll: s.enrollUrl, contact: s.contactUrl } });
   res.json(result);
 });
 
@@ -212,7 +213,7 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   const next = {
     ...cur, educationRatePerCeHour: money(b.educationRatePerCeHour, cur.educationRatePerCeHour),
     sarPrice: money(b.sarPrice, cur.sarPrice), priceRangeBuffer: money(b.priceRangeBuffer, cur.priceRangeBuffer),
-    schedulingUrl: url(b.schedulingUrl, cur.schedulingUrl), calendarUrl: url(b.calendarUrl, cur.calendarUrl), contactUrl: url(b.contactUrl, cur.contactUrl), offerings,
+    schedulingUrl: url(b.schedulingUrl, cur.schedulingUrl), calendarUrl: url(b.calendarUrl, cur.calendarUrl), enrollUrl: url(b.enrollUrl, cur.enrollUrl), contactUrl: url(b.contactUrl, cur.contactUrl), offerings,
     updatedAt: new Date().toISOString(), updatedBy: req.admin,
   };
   store.settings.save(next);

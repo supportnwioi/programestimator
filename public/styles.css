@@ -602,3 +602,30 @@ body.finder .start-over:hover { background: var(--accent-soft); }
   .prior-grid { grid-template-columns: 1fr; }
   body.finder .start-row { flex-direction: column; }
 }
+
+/* ---- v3: single-question flow ---- */
+.cred-picker { border: 0; padding: 0; margin: 0; }
+.cred-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
+.cred-card { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px 12px 40px; position: relative; cursor: pointer; font-weight: 400; background: var(--surface); min-height: 44px; }
+.cred-card input { position: absolute; left: 14px; top: 15px; accent-color: var(--brown); }
+.cred-card .cred-name { font-weight: 700; }
+.cred-card.is-on, .cred-card:has(input:checked) { border-color: var(--brown); background: var(--accent-soft); }
+.cred-card:focus-within { outline: 2px solid var(--brown); outline-offset: 2px; }
+.prior-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.unit-toggle { margin: 4px 0 6px; }
+.unit-toggle label { min-height: 36px !important; padding: 4px 10px !important; font-size: .85rem; }
+.live-issue:empty { display: none; }
+.live-issue { color: var(--brown); font-weight: 600; }
+.live-unresolved { margin-top: 8px; }
+.transfer .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.est-table td { text-align: right; white-space: nowrap; }
+.est-table tr.total th, .est-table tr.total td { font-weight: 700; border-top: 2px solid var(--ink, #201c19); }
+.live-table td, .live-table th { font-size: .88rem; }
+.result-ctas { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 14px 0; }
+.secondary-disclosures details { margin: 6px 0; }
+.bottom-reset { display: flex; justify-content: center; margin: 18px 0; }
+.include-sup { display: flex; gap: 8px; align-items: center; font-weight: 600 !important; margin: 8px 0; }
+@media (max-width: 680px) {
+  .est-table td { white-space: normal; }
+  .live-table { font-size: .8rem; }
+}

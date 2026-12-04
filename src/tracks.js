@@ -167,9 +167,12 @@ export function afterCore(b, core, ck, sk, tot) {
   const gapTotal = b.education - core.ceus;
   const out = { status: m ? 'mapped' : 'pending', gapTotal, gapCore: m ? b.core - m.core : null, gapSkills: m ? b.skills - m.skills : null,
     coveredCore: m ? m.core : null, coveredSkills: m ? m.skills : null, live: m?.live || null };
+  // With category totals entered, eligible prior hours fill what the program leaves open first:
+  // an exact figure, conditional on topic coverage and live hours (not a range).
   const cat = (total, covered, prior) => {
     const gap = total - covered;
-    return { gap, best: Math.max(0, gap - prior), worst: gap };
+    const remaining = Math.max(0, gap - prior);
+    return { gap, best: remaining, worst: remaining };
   };
   if (m && ck.state === 'hours' && sk.state === 'hours') {
     const c1 = cat(b.core, m.core, ck.hours), c2 = cat(b.skills, m.skills, sk.hours);
@@ -246,10 +249,26 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   const tot = sources
     ? (sources.state === 'hours' ? { state: 'hours', hours: sources.total } : sources.state === 'zero' ? { state: 'hours', hours: 0 } : sources.state === 'unsure' ? { state: 'unsure' } : { state: 'unanswered' })
     : parseHours(input.total, b.education);
-  const liveIn = { core: parseHours(input.liveCore, b.core), skills: parseHours(input.liveSkills, b.skills) };
+  // Live (synchronous) hours are a subset of their category. Blank, zero and unknown stay distinct.
+  // A live figure larger than its category total is capped to that total and reported; a live figure
+  // without a category total isn't counted until the total is entered.
+  const liveIssues = [];
+  const liveIn = {};
+  for (const [k, parent, lbl] of [['core', ck, 'Core Knowledge'], ['skills', sk, b.trainingLabel]]) {
+    const raw = parseHours(k === 'core' ? input.liveCore : input.liveSkills, k === 'core' ? b.core : b.skills);
+    if (raw.state !== 'hours') { liveIn[k] = raw; continue; }
+    if (parent.state !== 'hours') {
+      liveIn[k] = { state: 'unanswered', entered: raw.hours };
+      if (raw.hours > 0) liveIssues.push({ key: k, entered: raw.hours, message: `You entered ${raw.hours} live ${lbl} hours but no total ${lbl} hours. Live classes are part of the total, so enter the total first. We haven’t counted these live hours yet.` });
+    } else if (raw.hours > parent.hours) {
+      liveIn[k] = { state: 'hours', hours: parent.hours, entered: raw.hours };
+      liveIssues.push({ key: k, entered: raw.hours, credited: parent.hours, message: `You entered ${raw.hours} live ${lbl} hours but only ${parent.hours} total ${lbl} hours. Live classes are part of the total, so we’ve counted ${parent.hours} live hours. Please check both numbers.` });
+    } else liveIn[k] = { ...raw, entered: raw.hours };
+  }
   const supReqR = req(ruleset, 'supervision');
-  const supInd = parseHours(input.supervisionIndividual, b.supervision);
-  const supGrp = parseHours(input.supervisionGroup, b.supervision);
+  // Keep the hours the student entered (not capped); credited and excluded hours are worked out below.
+  const supInd = parseHours(input.supervisionIndividual, 10000);
+  const supGrp = parseHours(input.supervisionGroup, 10000);
   const sup = supInd.state === 'hours' || supGrp.state === 'hours'
     ? { state: 'hours', hours: Math.min(b.supervision, (supInd.hours || 0) + Math.min(supGrp.hours || 0, supReqR.groupMax ?? b.supervision)) }
     : parseHours(input.supervision, b.supervision);
@@ -311,6 +330,7 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
       : [...edItems, `${c.ceus} education hours in total`, `SAR available separately${sarPrice ? ` (${money(sarPrice)})` : ''}`, 'Supervision optional and separate', ...c.highlights],
     supervisionNote: comprehensive ? null : c.supervisionNote,
     cta: { label: 'Review my prior training', link: booking },
+    enrollAction: { label: 'Apply to the program', link: usableLink(links.enroll, preview) || usableLink(c.links?.enroll, preview) || booking },
     secondary: { label: 'Explore the NWIOI course library', link: library },
     enroll: enrollLink,
     extraLinks: [['Meet your supervisors', c.links?.supervisors], ['See a sample training weekend', c.links?.sampleWeekend]]
@@ -319,6 +339,7 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
 
   // ---- Prior training: what may count, mapped by category and counted once.
   const cov = priorCoverage(b, c, ck, sk, tot);
+  const cat0 = ck.state === 'hours' && sk.state === 'hours';
   const dayHours = catalog.trainingDay?.hours || 8;
   const rateNum = planRateVisible ? planRate.perCeu : null;
   const ac = afterCore(b, c, ck, sk, tot);
@@ -340,6 +361,34 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
       core: liveIn.core.state === 'hours' ? { hours: liveIn.core.hours, min: b.coreLiveMin } : null,
       skills: liveIn.skills.state === 'hours' ? { hours: liveIn.skills.hours, min: b.skillsLiveMin } : null,
     } };
+  // What prior coursework saves when enrolling in the 99-hour program: hours it removes from the
+  // coursework still needed after the program, and what those hours would have cost. Base tuition
+  // never changes. Exact with category totals; a 0-to-max range for unassigned totals.
+  prior.liveIssues = liveIssues;
+  {
+    const gapT = ac.gapTotal;
+    let pS = null;
+    if (ac.basis === 'categories') {
+      const avoided = gapT - ac.min;
+      pS = { exact: true, hoursMin: avoided, hoursMax: avoided, remainingMin: ac.min, remainingMax: ac.min, overlapHours: Math.max(0, (cat0 ? ck.hours + sk.hours : 0) - avoided) };
+    } else if (tot.state === 'hours' && tot.hours === 0 && ck.state !== 'hours' && sk.state !== 'hours') {
+      pS = { exact: true, hoursMin: 0, hoursMax: 0, remainingMin: gapT, remainingMax: gapT, overlapHours: 0 };
+    } else if (ac.basis === 'total') {
+      pS = { exact: false, hoursMin: 0, hoursMax: ac.upTo, remainingMin: ac.min, remainingMax: ac.max, overlapHours: null };
+    }
+    if (pS) {
+      pS.baselineHours = gapT;
+      pS.rate = rateNum !== null ? money(rateNum) : null;
+      pS.baselineCost = rateNum !== null ? money(gapT * rateNum) : null;
+      pS.dollarsMin = rateNum !== null ? money(pS.hoursMin * rateNum) : null;
+      pS.dollarsMax = rateNum !== null ? money(pS.hoursMax * rateNum) : null;
+      const pending = sources?.ce?.pending || 0;
+      pS.pendingHours = pending;
+      pS.pendingUpTo = pending ? Math.min(pending, pS.remainingMax) : 0;
+      pS.pendingDollars = pending && rateNum !== null ? money(Math.min(pending, pS.remainingMax) * rateNum) : null;
+    }
+    prior.programSavings = pS;
+  }
   if (cov.state === 'known') prior.priorSavings = rateNum !== null && cov.counted > 0 ? { amount: cov.counted * rateNum, display: money(cov.counted * rateNum) } : null;
 
   // ---- À La Carte: individual courses (and SAR if needed). Supervision is never priced.
@@ -409,7 +458,8 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   // ---- SAR: included in a comprehensive Core; otherwise $650 separately, only when needed.
   const sarInfo = comprehensive
     ? { status: 'included' }
-    : { status: sar === 'yes' ? 'notNeeded' : sar === 'no' ? 'needed' : sar === 'unsure' ? 'optional' : 'unanswered', price: sarPrice, display: sarPrice !== null ? money(sarPrice) : null };
+    : { status: sar === 'yes' ? 'notNeeded' : sar === 'no' ? 'needed' : sar === 'unsure' ? 'optional' : 'unanswered', price: sarPrice, display: sarPrice !== null ? money(sarPrice) : null,
+      condition: 'Applies only if you haven’t already attended an AASECT-sponsored or AASECT-approved SAR (at least 14 hours).' };
   const sarCost = !comprehensive && sar === 'no' && sarPrice !== null ? sarPrice : 0;
 
   // ---- Live (synchronous) training still required.
@@ -422,6 +472,20 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
       remainingWithCore: liveSkillsCore === null ? null : Math.max(0, b.skillsLiveMin - liveSkillsCore - priorLiveSkills), remainingWithout: Math.max(0, b.skillsLiveMin - priorLiveSkills) },
     individualLiveAvailable: Boolean(m.liveSkillsAvailable),
   };
+  // Live gaps with the program: prior-training gap first, then what the program's live classes cover.
+  // null means unknown (live hours not entered, or the program's live hours not yet confirmed).
+  for (const [k, provides] of [['core', liveCoreCore], ['skills', liveSkillsCore]]) {
+    const x = live[k];
+    const known = liveIn[k].state === 'hours';
+    x.entered = liveIn[k].entered ?? null;
+    x.priorGap = known ? Math.max(0, x.required - liveIn[k].hours) : null;
+    if (provides !== null && provides >= x.required) x.afterProgram = 0;
+    else if (provides === null) x.afterProgram = x.priorGap === 0 ? 0 : null;
+    else x.afterProgram = x.priorGap === null ? null : Math.max(0, x.priorGap - provides);
+    x.programCovers = provides === null ? null : Math.min(provides, x.priorGap ?? x.required);
+    x.programUnconfirmed = provides === null;
+  }
+  live.unresolved = ['core', 'skills'].filter((k) => live[k].afterProgram !== 0).map((k) => ({ key: k, hours: live[k].afterProgram, required: live[k].required, programUnconfirmed: live[k].programUnconfirmed }));
 
   // ---- Estimated Educational Investment (education only; supervision is never part of it).
   const r = rateNum;
@@ -503,8 +567,22 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   const flex = Math.max(0, remainingTotal - remIndMin);
   const groupAllowed = Math.min(flex, groupMax - countedGroup);
   const mustBeIndividual = Math.min(remainingTotal, remIndMin + (flex - groupAllowed));
+  const creditedInd = Math.min(ind, b.supervision);
+  const conditions = [
+    'This is an hours estimate only.',
+    `Supervision must span at least ${b.minMonths} months${supReq.maxHoursPerMonth ? `, with no more than ${supReq.maxHoursPerMonth} hours counted per month` : ''}.`,
+    'Hours count only after you and your supervisor sign an AASECT supervision contract.',
+    `Your supervisor must be an ${(tiers.trackInfo?.supervisorTypes || [ruleset.terms?.supervisorTitle]).join(' or an ')}.`,
+  ];
+  if (supReq.primarySupervisorIndividualMin) conditions.push(`At least ${supReq.primarySupervisorIndividualMin} of your individual hours must be with your primary supervisor.`);
+  else if (cred === 'sexuality_educator') conditions.push(`The ${supReq.individualMin} individual hours must be with your primary supervisor.`);
+  if (supReq.alternative) conditions.push(`Exception to check with admissions: ${supReq.alternative.label} may reduce the requirement to ${supReq.alternative.totalHours} hours.`);
   const supervision = {
     required: b.supervision, individualMin: supReq.individualMin, groupMax, minMonths: b.minMonths,
+    enteredIndividual: supInd.state === 'hours' ? ind : null, enteredGroup: supGrp.state === 'hours' ? grp : null,
+    creditedIndividual: supInd.state === 'hours' ? creditedInd : null, creditedGroup: supGrp.state === 'hours' ? countedGroup : null,
+    excludedIndividual: Math.max(0, ind - creditedInd),
+    conditions, supervisorTypes: tiers.trackInfo?.supervisorTypes || [],
     completedIndividual: supInd.state === 'hours' ? ind : null, completedGroup: supGrp.state === 'hours' ? grp : null,
     groupNotCounted: Math.max(0, grp - groupMax),
     completed: knownSplit ? completedCounted : (sup.state === 'hours' ? sup.hours : null), state: knownSplit ? 'hours' : sup.state,
@@ -521,7 +599,7 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
     const unitInd = so.internal.individualRatePerHour, unitSession = so.internal.groupRatePerSessionPerStudent;
     const full = { individualHours: so.individualHours, groupHours: so.groupHours, groupSessions: so.groupSessions, groupSessionHours: so.groupSessionHours, total: so.total, totalDisplay: money(so.total), description: so.description };
     let partial = null;
-    if (knownSplit) {
+    if (false && knownSplit) {
       const buyInd = mustBeIndividual;
       const buyGroupHours = groupAllowed;
       const sessions = Math.ceil(buyGroupHours / so.groupSessionHours);
@@ -531,8 +609,8 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
     }
     offering = { available: true, full, partial, discountsApply: Boolean(so.discountsApply), needed: knownSplit ? remainingTotal > 0 : null };
   }
-  const includeSupervision = input.includeSupervision === true && offering && supPlan !== 'independent';
-  const supervisionCost = includeSupervision ? (offering.partial ? offering.partial.total : offering.full.total) : 0;
+  const includeSupervision = input.includeSupervision === true && Boolean(offering);
+  const supervisionCost = includeSupervision ? offering.full.total : 0;
 
   const recTotalMin = recommended === 'alaCarte' && alaPath ? alaPath.total : recommended === 'none' ? sarCost : corePath ? corePath.totalMin : null;
   const recTotalMax = recommended === 'alaCarte' && alaPath ? alaPath.total : recommended === 'none' ? sarCost : corePath ? corePath.totalMax : null;
@@ -567,5 +645,6 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
     tracks: { core, alaCarte }, prior, savings: null, investment, live, supervision, offering, overlap, overlapRange, philosophy: catalog.philosophy || null,
     examples: { core: catalog.coreKnowledgeExample, skills: tiers.skillsExample },
     scholarship, booking, calendar: usableLink(links.calendar, preview) || booking, library, contact: usableLink(links.contact, preview),
+    trackInfo: tiers.trackInfo || null, supervisionInquiry: Boolean(tiers.supervisionInquiry),
   };
 }

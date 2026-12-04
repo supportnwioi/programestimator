@@ -107,7 +107,7 @@ test('Estimated Educational Investment excludes supervision; savings never deduc
   assert.match(none.excludes, /Supervision, AASECT application and certification fees, and other external expenses aren’t included/);
   assert.deepEqual([none.core.totalMinDisplay, none.alaCarte.totalDisplay, none.combined], ['$5,900', '$5,900', null]);
   const ed = est('sexuality_educator', { core: 20, skills: 0, sar: 'no' }).investment;
-  assert.deepEqual([ed.core.totalMinDisplay, ed.core.totalMaxDisplay, ed.alaCarte.totalDisplay], ['$5,650', '$6,350', '$5,200']);
+  assert.deepEqual([ed.core.totalMinDisplay, ed.core.totalMaxDisplay, ed.alaCarte.totalDisplay], ['$5,650', '$5,650', '$5,200'], '20 Core Knowledge hours → exactly 31 remaining');
   const sub = est('sex_therapist', { core: 70, skills: 45, sar: 'yes' });
   assert.equal(sub.investment.alaCarte.total, (150 - 115) * 35, 'total uses remaining hours only');
   assert.equal(sub.prior.potentialSavings.display, '$4,025', 'savings shown separately, not subtracted again');
@@ -124,21 +124,22 @@ test('supervision calculator: individual and group tracked separately against AA
   assert.equal(e.remaining, 0);
 });
 
-test('optional Educator supervision offering: full, partial (2-hour blocks), independent; never auto-added', () => {
+test('optional Educator supervision package: full public price only, never auto-added, education unchanged', () => {
   const full = est('sexuality_educator', { supervisionIndividual: 0, supervisionGroup: 0 }).offering;
   assert.deepEqual([full.full.individualHours, full.full.groupHours, full.full.groupSessions, full.full.totalDisplay], [5, 20, 10, '$2,250']);
-  assert.deepEqual([full.partial.isFull, full.partial.totalDisplay], [true, '$2,250']);
-  const part = est('sexuality_educator', { supervisionIndividual: 2, supervisionGroup: 7 }).offering.partial;
-  assert.deepEqual([part.individualHours, part.groupHours, part.groupSessions, part.extraGroupHours, part.totalDisplay], [3, 13, 7, 1, '$1,500']);
+  assert.equal(full.partial ?? null, null, 'no unconfirmed partial pricing');
   const grpOnly = est('sexuality_educator', { supervisionIndividual: 0, supervisionGroup: 24 });
-  assert.deepEqual([grpOnly.supervision.groupNotCounted, grpOnly.offering.partial.individualHours, grpOnly.offering.partial.groupHours], [4, 5, 0], 'group hours can’t replace individual hours');
-  const base = est('sexuality_educator', { core: 0, skills: 0, supervisionIndividual: 0, supervisionGroup: 0, supervisionPlan: 'nwioi' });
+  assert.equal(grpOnly.supervision.groupNotCounted, 4, 'group hours can’t replace individual hours');
+  const base = est('sexuality_educator', { core: 0, skills: 0, supervisionIndividual: 0, supervisionGroup: 0 });
   assert.equal(base.investment.combined, null, 'not added unless the student chooses');
-  const inc = est('sexuality_educator', { core: 0, skills: 0, sar: 'no', supervisionIndividual: 0, supervisionGroup: 0, supervisionPlan: 'nwioi', includeSupervision: true });
+  const inc = est('sexuality_educator', { core: 0, skills: 0, sar: 'no', includeSupervision: true });
   assert.deepEqual([inc.investment.core.totalMinDisplay, inc.investment.combined.supervisionDisplay, inc.investment.combined.totalMinDisplay], ['$6,350', '$2,250', '$8,600']);
+  assert.equal(est('sexuality_educator', { core: 0, skills: 0, sar: 'no' }).investment.core.totalMinDisplay, '$6,350', 'education estimate stays fixed');
   assert.equal(inc.tracks.core.paymentOptions[0].totalDisplay, '$3,719.25', 'education discounts never extend to supervision');
-  const indep = est('sexuality_educator', { core: 0, skills: 0, supervisionPlan: 'independent', includeSupervision: true, supervisionIndividual: 0, supervisionGroup: 0 });
-  assert.equal(indep.investment.combined, null, 'independent supervision: nothing combined');
+  assert.equal(est('sex_therapist', { includeSupervision: true }).investment.combined, null, 'no package price for Therapist');
+  assert.equal(est('sex_therapist', {}).supervisionInquiry, true);
+  const json = JSON.stringify(inc);
+  assert.doesNotMatch(json, /RatePerHour|RatePerSession|liveInstruction|"internal"/, 'internal rates never sent');
 });
 
 test('drafts are hidden publicly', () => {
@@ -170,7 +171,7 @@ test('what may still be needed after Core: by category, best case to full gap, o
   const start = PATHS.map((p) => est(p, {}).prior.afterCore);
   assert.deepEqual(start.map((a) => [a.status, a.gapCore, a.gapSkills, a.min, a.max, a.costMin]), Array(3).fill(['mapped', 51, 0, 51, 51, '$1,785']));
   const e20 = est('sexuality_counselor', { core: 20, skills: 0 }).prior.afterCore;
-  assert.deepEqual([e20.min, e20.max, e20.upTo, e20.costMin, e20.costMax], [31, 51, 20, '$1,085', '$1,785']);
+  assert.deepEqual([e20.min, e20.max, e20.costMin, e20.costMax], [31, 31, '$1,085', '$1,085'], 'category hours give an exact remaining figure');
   assert.deepEqual([est('sex_therapist', { core: 0, skills: 40 }).prior.afterCore.min, est('sex_therapist', { core: 0, skills: 40 }).prior.afterCore.max], [51, 51], 'skills hours never fill the Core Knowledge gap');
   const big = est('sexuality_counselor', { total: 106 }).prior.afterCore;
   assert.deepEqual([big.min, big.max], [0, 51], 'a rough total guarantees no reduction');
@@ -236,8 +237,9 @@ test('where prior learning came from: semester credits × 15; AASECT CE hour for
   assert.equal(est('sex_therapist', { college: { answer: 'yes', unit: 'hours', amount: 20 }, ce: { answer: 'yes', aasect: 5 } }, { preview: false }).prior.potentialSavings.display, '$875', 'approved rate shows publicly');
   assert.equal(est('sex_therapist', { college: { answer: 'no' }, ce: { answer: 'no' } }).prior.potentialSavings, null);
   assert.equal(est('sex_therapist', { core: 60, skills: 29 }).prior.potentialSavings.display, '$3,115', 'category hours use the same count shown');
-  const live = est('sex_therapist', { core: 30, skills: 5, liveCore: 10, liveSkills: 40 }).prior.live;
-  assert.deepEqual([live.core.hours, live.core.min, live.skills.hours, live.skills.min], [10, 15, 40, 30]);
+  const lp = est('sex_therapist', { core: 30, skills: 5, liveCore: 10, liveSkills: 40 }).prior;
+  assert.deepEqual([lp.live.core.hours, lp.live.core.min, lp.live.skills.hours, lp.live.skills.min], [10, 15, 5, 30], 'live hours capped at their category total');
+  assert.equal(lp.liveIssues.length, 1);
 });
 
 test('Equity Scholarship: seat count only from a verified admissions record', () => {
@@ -258,4 +260,75 @@ test('placeholder links are never shown publicly', () => {
   assert.equal(usableLink('https://example.com/x', false), null);
   assert.deepEqual(usableLink('https://example.com/x', true), { url: 'https://example.com/x', placeholder: true });
   assert.deepEqual(usableLink('https://forms.wix.com/f/7167298250691576552', false), { url: 'https://forms.wix.com/f/7167298250691576552', placeholder: false });
+});
+
+// ---------------- QA regression cases (fictional inputs)
+test('QA: savings measured against the 51 hours still needed after the program', () => {
+  const e = est('sexuality_educator', { core: 20, skills: 0, sar: 'no' });
+  const ps = e.prior.programSavings;
+  assert.deepEqual([ps.exact, ps.hoursMin, ps.remainingMin, ps.baselineHours, ps.baselineCost, ps.dollarsMin], [true, 20, 31, 51, '$1,785', '$700']);
+  assert.equal(e.investment.core.tuition, 3915, 'tuition fixed');
+  const all = est('sex_therapist', { core: 51, skills: 0 }).prior.programSavings;
+  assert.deepEqual([all.hoursMin, all.remainingMin], [51, 0], '51 prior + 39 program = 0 Core Knowledge remaining');
+  const over = est('sex_therapist', { core: 90, skills: 60 }).prior.programSavings;
+  assert.deepEqual([over.hoursMin, over.overlapHours], [51, 99]);
+});
+
+test('QA: mixed sources (2 semester credits + 20 AASECT + 20 other CE + 7 unsure) = 60 hours, range, 7 pending', () => {
+  const r = est('sexuality_counselor', { prior: { academicUnit: 'credits', academic: 2, aasect: 20, other: 20, uncertain: 7 } }).prior;
+  assert.deepEqual([r.sources.college.hours, r.sources.ce.aasectHours, r.sources.ce.otherHours, r.sources.total, r.sources.ce.pending], [30, 20, 10, 60, 7]);
+  const ps = r.programSavings;
+  assert.deepEqual([ps.exact, ps.hoursMin, ps.hoursMax, ps.pendingHours], [false, 0, 51, 7]);
+  const h = est('sexuality_counselor', { prior: { academic: 30, aasect: 20, other: 20 } }).prior.sources;
+  assert.equal(h.total, 60, '30 academic + 20 AASECT + 20 other at half value');
+});
+
+test('QA: blank vs zero vs unsure', () => {
+  const blank = est('sex_therapist', { prior: {} }).prior;
+  assert.equal(blank.programSavings, null);
+  const zero = est('sex_therapist', { prior: { academic: 0, aasect: 0, other: 0, uncertain: 0 } }).prior;
+  assert.deepEqual([zero.programSavings.exact, zero.programSavings.hoursMin], [true, 0]);
+  const unsure = est('sex_therapist', { prior: { uncertain: 12 } }).prior;
+  assert.equal(unsure.sources.ce.pending, 12);
+});
+
+test('QA: live hours above the category total are reconciled, never counted', () => {
+  const r = est('sexuality_educator', { core: 51, skills: 0, liveSkills: 30 });
+  assert.equal(r.prior.liveIssues.length, 1);
+  assert.match(r.prior.liveIssues[0].message, /skills/i);
+  assert.deepEqual([r.live.skills.prior, r.live.skills.programCovers, r.live.skills.afterProgram], [0, 30, 0]);
+});
+
+test('QA: Therapist 90/60 with zero live hours shows live gaps; unconfirmed live Core Knowledge stays unresolved', () => {
+  const r = est('sex_therapist', { core: 90, skills: 60, liveCore: 0, liveSkills: 0, sar: 'yes' });
+  assert.deepEqual([r.live.core.priorGap, r.live.skills.priorGap], [15, 30]);
+  assert.deepEqual([r.live.skills.programCovers, r.live.skills.afterProgram], [30, 0]);
+  assert.equal(r.live.core.programUnconfirmed, true);
+  assert.ok(r.live.unresolved.some((u) => u.key === 'core'), 'live Core Knowledge never silently resolved');
+  assert.equal(r.investment.core.totalMinDisplay, '$3,465', 'unknown external live cost not added');
+});
+
+test('QA: supervision group-only caps and Educator excess', () => {
+  const t = est('sex_therapist', { supervisionIndividual: 0, supervisionGroup: 50 }).supervision;
+  const c = est('sexuality_counselor', { supervisionIndividual: 0, supervisionGroup: 30 }).supervision;
+  const e = est('sexuality_educator', { supervisionIndividual: 0, supervisionGroup: 25 }).supervision;
+  assert.deepEqual([t.remaining, c.remaining, e.remaining], [25, 15, 5]);
+  const big = est('sexuality_educator', { supervisionIndividual: 0, supervisionGroup: 100 }).supervision;
+  assert.deepEqual([big.enteredGroup, big.creditedGroup, big.groupNotCounted], [100, 20, 80]);
+  assert.match(t.conditions[0], /hours estimate/);
+  assert.deepEqual(c.supervisorTypes.length, 2, 'both eligible Counselor supervisor types');
+});
+
+test('QA: SAR states', () => {
+  const s = (sar) => est('sexuality_counselor', { core: 0, skills: 0, sar }).investment;
+  assert.deepEqual([s('yes').sar.status, s('yes').core.totalMinDisplay], ['notNeeded', '$5,250']);
+  assert.deepEqual([s('no').sar.display, s('no').core.totalMinDisplay], ['$650', '$5,900']);
+  assert.match(s('unsure').sar.condition, /14 hours/);
+});
+
+test('QA: enrollment action and preview Educator price comparison', () => {
+  const r = est('sexuality_educator', {}, { preview: true, links: { enroll: 'https://example.test/apply' } });
+  assert.deepEqual([r.tracks.core.enrollAction.label, r.tracks.core.enrollAction.link.url], ['Apply to the program', 'https://example.test/apply']);
+  assert.equal(est('sexuality_educator', { tuitionOverride: 3200 }, { preview: true }).investment.core.tuition, 3200);
+  assert.equal(est('sexuality_educator', { tuitionOverride: 3200 }, { preview: false }).tracks.core.price.amount ?? 3915, 3915);
 });

@@ -73,7 +73,16 @@
         },
         "liveSkillsAvailable": false,
         "_liveNote": "Assumption for the preview: individual NWIOI CE courses do not currently include live (synchronous) skills training hours. Set true once live individual courses are offered."
-      }
+      },
+      "trackInfo": {
+        "summary": "For licensed clinicians who provide psychotherapy and want to treat sexual concerns.",
+        "degree": "Advanced clinical degree with psychotherapy training",
+        "focus": "Sex therapy skills",
+        "supervisorTypes": [
+          "AASECT Certified Sex Therapist Supervisor"
+        ]
+      },
+      "supervisionInquiry": true
     },
     "sexuality_counselor": {
       "skillsExample": "For example, a training on counseling clients about sexual concerns or working with specific populations.",
@@ -126,7 +135,17 @@
         },
         "liveSkillsAvailable": false,
         "_liveNote": "Assumption for the preview: individual NWIOI CE courses do not currently include live (synchronous) skills training hours. Set true once live individual courses are offered."
-      }
+      },
+      "trackInfo": {
+        "summary": "For helping professionals who counsel clients about sexual concerns without providing psychotherapy.",
+        "degree": "Bachelor’s degree or higher (not for licensed psychotherapists)",
+        "focus": "Sexuality counseling skills",
+        "supervisorTypes": [
+          "AASECT Certified Sexuality Counselor Supervisor",
+          "AASECT Certified Sex Therapist Supervisor"
+        ]
+      },
+      "supervisionInquiry": true
     },
     "sexuality_educator": {
       "skillsExample": "For example, a training on designing a sexuality education curriculum or facilitating groups.",
@@ -209,6 +228,14 @@
         },
         "discountsApply": false,
         "_arrangement": "Kristen places NWIOI Sexuality Educator Core students in her existing supervision groups: five one-hour individual sessions and ten two-hour group sessions (confirmed 2026-11-20)."
+      },
+      "trackInfo": {
+        "summary": "For teachers, trainers and community educators who design and deliver sexuality education.",
+        "degree": "Bachelor’s degree or higher",
+        "focus": "Sexuality education skills",
+        "supervisorTypes": [
+          "AASECT Certified Sexuality Educator Supervisor"
+        ]
       }
     }
   },

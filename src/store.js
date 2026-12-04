@@ -26,6 +26,8 @@ export const DEFAULT_SETTINGS = {
   schedulingUrl: 'https://student.nwioi.com/inquire',
   // Free admissions call booking (the admissions calendar linked from www.nwioi.com/nwioi-application).
   calendarUrl: 'https://calendar.app.google/Ev9VQzLrNqJphaKt5',
+  // Application / enrollment start (www.nwioi.com application page).
+  enrollUrl: 'https://www.nwioi.com/nwioi-application',
   contactUrl: 'mailto:admissions@example.org?subject=Question%20about%20my%20NWIOI%20estimate',
   offerings: {
     sex_therapist: { core: true, training: true, supervision: true, sar: true },

@@ -2,14 +2,14 @@
 //   "Build on the training you've already done." → credential → one rough
 //   prior-hours estimate (category breakdown optional) → result right below →
 //   Core Program and À La Carte as two short rows, with the full comparison and
-//   the À La Carte builder behind secondary links.
+//   the individual-course builder behind secondary links.
 // All pricing comes from POST /api/track-estimate (server-side catalog).
 const $main = document.getElementById('finder');
 const $bar = document.getElementById('price-bar');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const PLANNING_COPY = 'This is a planning estimate. We’ll review your prior training and coursework options together and confirm your NWIOI tuition before you enroll.';
-const STORE_KEY = 'nwioi-finder-v7';
+const STORE_KEY = 'nwioi-finder-v8';
 const CKA_URL = 'https://www.aasect.org/certification/core-knowledge-areas';
 const ACADEMIC_URL = 'https://www.aasect.org/career/academic-qualifications';
 const TUITION_OVERRIDE = (() => { try { const v = new URLSearchParams(location.search).get('educatorTuition'); return v && Number(v) > 0 ? Number(v) : null; } catch { return null; } })();
@@ -21,11 +21,11 @@ let config = null;
 let result = null;
 const freshAla = () => ({ coreCeus: null, skillsCeus: null, sar: null, individualHours: null, groupSessions: null });
 const freshAdditional = () => ({ nwioiCeus: null, outsideCost: null });
-// mode: null | 'ala' (À La Carte builder open)
+// mode: null | 'ala' (individual-course builder open)
 const freshCollege = () => ({ answer: null, unit: null, amount: null });
 const freshCe = () => ({ answer: null, amount: null, approval: null, aasect: null, other: null, unsure: null });
 const freshPrior = () => ({ academicUnit: 'hours', academic: null, aasect: null, other: null, uncertain: null, unsure: false });
-const fresh = () => ({ path: null, mode: null, prior: freshPrior(), core: null, skills: null, liveCore: null, liveSkills: null, supInd: null, supGrp: null, supPlan: null, includeSupervision: false, sar: null, docs: [], additional: freshAdditional(), alaCarte: freshAla() });
+const fresh = () => ({ path: null, mode: null, prior: freshPrior(), core: null, skills: null, liveCore: null, liveSkills: null, supInd: null, supGrp: null, includeSupervision: false, sar: null, docs: [], byTrack: {}, pendingTransfer: null, notice: null, additional: freshAdditional(), alaCarte: freshAla() });
 let state = fresh();
 
 const deciding = () => state.path === 'deciding';
@@ -36,7 +36,7 @@ const hasCategories = () => state.core !== null || state.skills !== null || stat
 function load() {
   try {
     const s = JSON.parse(sessionStorage.getItem(STORE_KEY));
-    if (s) state = { ...fresh(), ...s, prior: { ...freshPrior(), ...(s.prior || {}) }, docs: Array.isArray(s.docs) ? s.docs : [], additional: { ...freshAdditional(), ...(s.additional || {}) }, alaCarte: { ...freshAla(), ...(s.alaCarte || {}) } };
+    if (s) state = { ...fresh(), ...s, prior: { ...freshPrior(), ...(s.prior || {}) }, docs: Array.isArray(s.docs) ? s.docs : [], byTrack: s.byTrack && typeof s.byTrack === 'object' ? s.byTrack : {}, additional: { ...freshAdditional(), ...(s.additional || {}) }, alaCarte: { ...freshAla(), ...(s.alaCarte || {}) } };
   } catch { /* storage unavailable */ }
 }
 function save() { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } }
@@ -97,12 +97,13 @@ function paymentOptions() {
   const opts = core.paymentOptions || [];
   if (!opts.length) return '';
   const row = (o) => `<li class="pay-opt" data-testid="pay-${o.key}">
-      <span class="pay-name"><strong>${esc(o.label)}</strong>${o.discountPercent ? ` <span class="pay-off">${o.discountPercent}% off</span>` : ' <span class="pay-off muted">standard tuition</span>'}</span>
+      <span class="pay-name"><strong>${esc(o.label)}</strong>${o.discountPercent ? ` <span class="pay-off" data-testid="pay-${o.key}-basis">${o.discountPercent}% off program tuition (${esc(core.price.display || '')})</span>` : ` <span class="pay-off muted">program tuition (${esc(core.price.display || '')}), no discount</span>`}</span>
       <span class="pay-amt">${o.monthly ? `<strong data-testid="pay-${o.key}-monthly">${esc(o.monthlyDisplay)}</strong><span class="small">/month</span>` : `<strong data-testid="pay-${o.key}-total">${esc(o.totalDisplay)}</strong>`}</span>
       <span class="pay-detail small">${o.monthly ? `<span data-testid="pay-${o.key}-total">${esc(o.totalDisplay)}</span> total${o.finalDisplay ? ` · final payment ${esc(o.finalDisplay)}` : ''}` : 'total, paid once'}</span>
     </li>`;
   return `<div class="payments" data-testid="payments">
     <h4 class="pay-h">Payment plans (program tuition only)</h4>
+    <p class="small muted">Discounts apply to program tuition only, not to remaining coursework, SAR or supervision.</p>
     <ul class="pay-list">${opts.map(row).join('')}</ul>
     <p class="small muted" data-testid="payment-note">${esc(PAYMENT_NOTE)} No installment fees.${core.paymentDraft ? ' <span class="chip warn">Draft · preview only</span>' : ''}</p>
     ${equityBlock()}
@@ -116,7 +117,7 @@ function equityBlock() {
   return `<details id="equity" class="equity"${openState.equity ? ' open' : ''} data-testid="scholarship">
     <summary>Equity Scholarship</summary>
     <p class="small">${esc(s.copy)}</p>
-    ${pl ? `<p class="small" data-testid="equity-plan"><strong>${s.discountPercent}% off: <span data-testid="equity-total">${esc(pl.totalDisplay)}</span> total</strong>, or ${s.months} monthly payments of <span data-testid="equity-monthly">${esc(pl.monthlyDisplay)}</span>${pl.finalDisplay ? ` (final payment ${esc(pl.finalDisplay)})` : ''}. No added fees.</p>` : ''}
+    ${pl ? `<p class="small" data-testid="equity-plan"><strong>${s.discountPercent}% off program tuition (${esc(result.tracks.core.price.display || '')}): <span data-testid="equity-total">${esc(pl.totalDisplay)}</span> total</strong>, or ${s.months} monthly payments of <span data-testid="equity-monthly">${esc(pl.monthlyDisplay)}</span>${pl.finalDisplay ? ` (final payment ${esc(pl.finalDisplay)})` : ''}. No added fees.</p>` : ''}
     <p class="small muted">The scholarship rate stands on its own: one tuition discount per enrollment. Availability and eligibility are confirmed by NWIOI.${s.seats ? ` <span data-testid="equity-seats">${plural(s.seats.remaining, 'seat')} remaining${s.seats.year ? ` for ${s.seats.year}` : ''} (admissions record as of ${esc(s.seats.asOf)}).</span>` : ''}</p>
     <div class="row">${linkHtml(s.inquiry, 'Ask about the Equity Scholarship', 'btn', 'equity')} ${linkHtml(s.application, 'Scholarship application form', 'small', 'scholarship-apply')}</div>
   </details>`;
@@ -157,53 +158,110 @@ const ynu = (name, value) => `<div class="seg">${[['yes', 'Yes'], ['no', 'No'], 
 const numField = (id, attr, label, value, hint = '', step = '1') => `<div class="field"><label for="${id}">${label}</label>
   <input type="number" id="${id}" ${attr} min="0" step="${step}" inputmode="decimal" value="${value ?? ''}" placeholder="—">${hint ? `<span class="small muted">${hint}</span>` : ''}</div>`;
 
+// Track-specific answers (skills, live skills, supervision) belong to one credential. Common answers
+// (prior coursework sources, Core Knowledge, SAR) carry across.
+const TRACK_KEYS = ['skills', 'liveSkills', 'supInd', 'supGrp'];
+const trackName = (path) => config.paths.find((x) => x.path === path)?.pathName || path;
+function switchTrack(next) {
+  const prev = state.path;
+  if (prev && prev !== 'deciding') state.byTrack[prev] = Object.fromEntries(TRACK_KEYS.map((k) => [k, state[k]]));
+  state.path = next;
+  state.pendingTransfer = null;
+  state.alaCarte = freshAla();
+  if (next === 'deciding') return;
+  const saved = state.byTrack[next];
+  const from = prev && prev !== 'deciding' ? state.byTrack[prev] : null;
+  for (const k of TRACK_KEYS) state[k] = saved ? saved[k] ?? null : null;
+  if (!saved && from && TRACK_KEYS.some((k) => from[k] !== null && from[k] !== undefined)) state.pendingTransfer = { from: prev, values: from };
+  if (typeof state.core === 'number') state.core = Math.min(state.core, maxFor('core'));
+}
+
+function transferPrompt() {
+  const t = state.pendingTransfer;
+  if (!t) return '';
+  const fromCfg = config.paths.find((x) => x.path === t.from);
+  const v = t.values, lines = [];
+  if (v.skills !== null && v.skills !== undefined) lines.push(`${v.skills === 'unsure' ? 'unsure' : `${v.skills} hours`} of ${esc(fromCfg?.benchmarks?.trainingLabel || 'skills training')}`);
+  if (v.liveSkills !== null && v.liveSkills !== undefined) lines.push(`${v.liveSkills} live skills class hours`);
+  if (v.supInd !== null && v.supInd !== undefined) lines.push(`${v.supInd} individual supervision hours`);
+  if (v.supGrp !== null && v.supGrp !== undefined) lines.push(`${v.supGrp} group supervision hours`);
+  return `<div class="notice transfer" role="alert" data-testid="transfer-prompt">
+    <p><strong>Check your ${esc(trackName(t.from))} answers.</strong> You entered ${lines.join(', ')} for ${esc(trackName(t.from))}. Skills training and supervision are specific to each credential, so we haven’t counted them for ${esc(trackName(state.path))}.</p>
+    <div class="row"><button type="button" class="btn" data-transfer="use" data-testid="transfer-use">They also apply to ${esc(trackName(state.path))}</button>
+    <button type="button" class="btn" data-transfer="fresh" data-testid="transfer-fresh">Start these fresh</button></div>
+  </div>`;
+}
+
+function credentialPicker() {
+  const ti = config.trackInfo || {};
+  const opts = config.paths.filter((x) => x.enabled);
+  return `<fieldset class="cred-picker"><legend class="q-legend">Which credential are you working toward?</legend>
+    <div class="cred-grid">${opts.map((x) => `<label class="cred-card${state.path === x.path ? ' is-on' : ''}"><input type="radio" name="path" value="${x.path}" ${state.path === x.path ? 'checked' : ''}>
+      <span class="cred-name">${esc(x.pathName)}</span><span class="small muted" data-testid="summary-${x.path}">${esc(ti[x.path]?.summary || '')}</span></label>`).join('')}
+      <label class="cred-card${deciding() ? ' is-on' : ''}"><input type="radio" name="path" value="deciding" ${deciding() ? 'checked' : ''}><span class="cred-name">I’m still deciding</span><span class="small muted">Compare the three credentials side by side.</span></label>
+    </div></fieldset>`;
+}
+
+function decidingComparison() {
+  const ti = config.trackInfo || {};
+  const opts = config.paths.filter((x) => x.enabled);
+  const row = (label, f) => `<tr><th scope="row">${label}</th>${opts.map((x) => `<td>${f(x)}</td>`).join('')}</tr>`;
+  return `<section class="card" data-testid="deciding">
+    <h2>Compare the credentials</h2>
+    <div class="table-wrap"><table class="compare-table" data-testid="deciding-table">
+      <thead><tr><th scope="col"><span class="sr-only">Detail</span></th>${opts.map((x) => `<th scope="col">${esc(x.pathName)}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${row('Who it’s for', (x) => esc(ti[x.path]?.summary || ''))}
+        ${row('Degree', (x) => esc(ti[x.path]?.degree || ''))}
+        ${row('Skills training', (x) => `60 hours of ${esc((ti[x.path]?.focus || '').toLowerCase())}`)}
+        ${row('Supervision', (x) => `${x.benchmarks.supervision} hours over at least ${x.benchmarks.minMonths} months`)}
+        ${row('NWIOI 99-hour program', (x) => (ti[x.path]?.tuition ? `$${Number(ti[x.path].tuition).toLocaleString('en-US')}${ti[x.path].durationMonths ? `, ${ti[x.path].durationMonths} months` : ''}` : 'Ask admissions'))}
+      </tbody></table></div>
+    <p class="small">Every credential also needs 90 Core Knowledge hours and a 14-hour SAR.</p>
+    <div class="cta">${linkHtml(config.links.calendar || config.links.scheduling, 'Talk it through with admissions', 'btn primary', 'primary-cta')}</div>
+  </section>`;
+}
+
 function priorQuestion(p) {
   const b = p.benchmarks;
   const pr = state.prior;
   const acadHint = pr.academicUnit === 'credits'
-    ? `Semester credits for classes focused on sexuality. AASECT counts 3 semester credits as 45 clock hours.${pr.academic > 0 ? ` <strong data-testid="credits-out">= about ${Math.round(pr.academic * 15)} clock hours</strong>` : ''}`
-    : 'Class hours that covered sexuality. If only part of a course did, enter your estimate of that part.';
+    ? `Semester credits for classes about sexuality. We count 1 semester credit as 15 class hours.${pr.academic > 0 ? ` <strong data-testid="credits-out">= ${Math.round(pr.academic * 15 * 100) / 100} class hours</strong>` : ''}`
+    : 'Class hours spent on sexuality topics. If only part of a course was, enter that part.';
   const pf = (id, key, label, hint) => `<div class="field prior-field"><label for="${id}">${label}</label>
-      <input type="number" id="${id}" data-prior="${key}" min="0" step="${key === 'academic' && pr.academicUnit === 'credits' ? '0.5' : '1'}" inputmode="decimal" value="${pr[key] ?? ''}" placeholder="0">
+      <input type="number" id="${id}" data-prior="${key}" min="0" step="1" inputmode="decimal" value="${pr[key] ?? ''}" placeholder="—">
       <span class="small muted">${hint}</span></div>`;
   return `
+  ${transferPrompt()}
+  ${state.notice ? `<p class="notice small" role="status" data-testid="input-notice">${esc(state.notice)}</p>` : ''}
   <section class="step" data-testid="quick-estimate" aria-labelledby="quick-h">
-    <h2 id="quick-h" class="step-h"><span class="step-n">1</span> Quick Estimate: your previous education</h2>
-    <p class="small">Rough numbers are fine. Enter any that apply. You don’t have to choose just one.</p>
+    <h2 id="quick-h" class="step-h">Your prior coursework</h2>
+    <p class="small">Enter all that apply. Rough numbers are fine. Leave a box blank if you’re not sure yet, or enter 0 if you have none.</p>
     <div class="prior-grid">
       <div class="field prior-field">
-        <label for="prior-academic">Academic coursework</label>
-        <div class="unit-toggle seg" role="radiogroup" aria-label="Academic coursework units">${[['hours', 'Class hours'], ['credits', 'Semester credits']].map(([k, l]) => `<label><input type="radio" name="academicUnit" value="${k}" ${pr.academicUnit === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-        <input type="number" id="prior-academic" data-prior="academic" min="0" step="${pr.academicUnit === 'credits' ? '0.5' : '1'}" inputmode="decimal" value="${pr.academic ?? ''}" placeholder="0">
-        <span class="small muted">${acadHint} ${linkHtml({ url: ACADEMIC_URL }, 'AASECT degree requirements', '', 'academic-link')}</span>
+        <label for="prior-academic">College or university classes</label>
+        <div class="unit-toggle seg" role="radiogroup" aria-label="Units">${[['hours', 'Class hours'], ['credits', 'Semester credits']].map(([k, l]) => `<label><input type="radio" name="academicUnit" value="${k}" ${pr.academicUnit === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+        <input type="number" id="prior-academic" data-prior="academic" min="0" step="${pr.academicUnit === 'credits' ? '0.5' : '1'}" inputmode="decimal" value="${pr.academic ?? ''}" placeholder="—">
+        <span class="small muted">${acadHint}</span>
       </div>
-      ${pf('prior-aasect', 'aasect', 'AASECT-approved CE credits', 'Count hour for hour.')}
-      ${pf('prior-other', 'other', 'CE credits from another certifying body', 'For example APA, NCHEC or ACCME. AASECT counts these at half value.')}
-      ${pf('prior-uncertain', 'uncertain', 'Other education, approval not sure', 'Workshops or trainings you’re not sure qualify. We’ll review them with you; they aren’t counted yet.')}
+      ${pf('prior-aasect', 'aasect', 'AASECT-approved continuing education', 'Credits count hour for hour.')}
+      ${pf('prior-other', 'other', 'Continuing education from another certifying body', 'For example APA, NCHEC or ACCME. AASECT counts these at half value: 2 credits = 1 hour.')}
+      ${pf('prior-uncertain', 'uncertain', 'Prior coursework you’re not sure about', 'Hours we’ll review with you. They aren’t counted until confirmed.')}
     </div>
-    <p class="small"><button type="button" class="chip-btn" data-prior-unsure aria-pressed="${pr.unsure}">I’m not sure about any of this</button></p>
-    ${radioGroup('sar', 'Have you completed an AASECT-approved Sexuality Attitude Reassessment (SAR)?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']], state.sar)}
+    <p class="small"><button type="button" class="chip-btn" data-prior-none data-testid="prior-none">I don’t have any prior coursework</button> ${linkHtml({ url: ACADEMIC_URL }, 'AASECT degree requirements', 'small', 'academic-link')}</p>
+    ${radioGroup('sar', 'Have you attended an AASECT-approved Sexuality Attitude Reassessment (SAR)?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']], state.sar)}
   </section>
-  <section class="step" data-testid="sup-q" aria-labelledby="sup-h">
-    <h2 id="sup-h" class="step-h"><span class="step-n">2</span> Supervision (optional)</h2>
-    <p class="small">Supervision is an AASECT requirement, not a required NWIOI purchase. Tell us what you’ve completed with an ${esc(p.terms.supervisorTitle)}, if anything.</p>
-    <div class="grid2">
-      <div class="field"><label for="sup-ind">Individual supervision hours completed</label><input type="number" id="sup-ind" data-sup="supInd" min="0" step="1" inputmode="numeric" value="${state.supInd ?? ''}" placeholder="0"></div>
-      <div class="field"><label for="sup-grp">Group supervision hours completed</label><input type="number" id="sup-grp" data-sup="supGrp" min="0" step="1" inputmode="numeric" value="${state.supGrp ?? ''}" placeholder="0"></div>
-    </div>
-    ${radioGroup('supPlan', 'How would you like to complete supervision?', [['nwioi', 'Explore NWIOI’s supervision'], ['independent', 'With an independent supervisor'], ['unsure', 'Not sure yet']], state.supPlan)}
-  </section>
-  ${det('by-category', '<span class="step-n">3</span> Detailed Review (optional): hours by category, live hours and documents', `
-    <p class="small muted">For a more precise estimate. The ${esc(p.pathName)} credential calls for ${b.core} Core Knowledge and ${b.skills} skills training hours, and extra hours in one category don’t count toward the other. When both are filled in, we use these instead of your Quick Estimate total.</p>
-    ${hoursQuestion('core', 'Core Knowledge Areas (CKAs)', `Up to ${b.core} hours.`, b.core, 'core knowledge')}
+  ${det('by-category', 'Detailed Review (optional): hours by category and live classes', `
+    <p class="small">Refines your estimate. When you enter <strong>both</strong> category totals, we use them instead of the quick totals above, so nothing is counted twice. Live class hours are part of each total.</p>
+    ${hoursQuestion('core', 'Core Knowledge hours', `Up to ${b.core} hours. The same for every credential.`, b.core, 'core knowledge')}
+    ${numField('live-core', 'data-live="liveCore"', `Of those, live class hours (${b.coreLiveMin} required)`, state.liveCore, 'In person or live online. Leave blank if you don’t know.')}
+    <p class="small live-issue" data-testid="live-issue-core">${esc(result?.prior?.liveIssues?.find((x) => x.key === 'core')?.message || '')}</p>
     ${hoursQuestion('skills', b.trainingLabel, `Up to ${b.skills} hours.`, b.skills, 'skills training')}
-    <div class="grid2">
-      ${numField('live-core', 'data-live="liveCore"', `Live Core Knowledge hours (of ${b.coreLiveMin} required)`, state.liveCore, 'In person or online')}
-      ${numField('live-skills', 'data-live="liveSkills"', `Live skills training hours (of ${b.skillsLiveMin} required)`, state.liveSkills, 'In person or online')}
-    </div>
+    ${numField('live-skills', 'data-live="liveSkills"', `Of those, live class hours (${b.skillsLiveMin} required)`, state.liveSkills, 'In person or live online. Leave blank if you don’t know.')}
+    <p class="small live-issue" data-testid="live-issue-skills">${esc(result?.prior?.liveIssues?.find((x) => x.key === 'skills')?.message || '')}</p>
     <div class="doc-upload" data-testid="doc-upload">
       <h3 class="sub-h">Transcripts and certificates</h3>
-      <p class="small muted">Upload a transcript, syllabus, CE certificate, SAR certificate or supervision log (PDF, Word, text or image). We’ll suggest what to add. Nothing is shared with NWIOI unless you choose to share it later.</p>
+      <p class="small muted">The estimator reads the file to suggest hours, then discards it. Files aren’t saved or sent to admissions.${config.preview ? ' <strong>Preview: please use sample or fictional documents only.</strong>' : ''}</p>
       <input type="file" id="doc-file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" data-testid="doc-file">
       <p class="small" id="doc-status" aria-live="polite"></p>
       ${docList()}
@@ -215,268 +273,144 @@ function docList() {
   if (!docs.length) return '<div data-testid="doc-list"></div>';
   const lbl = (e) => (e.kind === 'supervision' ? `Supervision: ${e.individualHours ?? 0} individual + ${e.groupHours ?? 0} group hours`
     : e.kind === 'sar' ? 'SAR (Sexuality Attitude Reassessment)'
-      : `${esc(e.title || 'Course')}${e.totalAmount ? ` · ${e.totalAmount} ${String(e.totalUnit || '').replace('_', ' ')}` : ''}${e.creditType ? ` · ${({ academic: 'academic', aasect_ce: 'AASECT CE', non_aasect_ce: 'other CE body', other: 'other', unsure: 'approval not sure' })[e.creditType] || e.creditType}` : ''}${e.delivery === 'synchronous' ? ' · live' : ''}`);
+      : `${esc(e.title || 'Course')}${e.totalAmount ? ` · ${e.totalAmount} ${String(e.totalUnit || '').replace('_', ' ')}` : ''}${e.creditType ? ` · ${({ academic: 'college class', aasect_ce: 'AASECT CE', non_aasect_ce: 'other CE body', other: 'other', unsure: 'not sure' })[e.creditType] || e.creditType}` : ''}${e.delivery === 'synchronous' ? ' · live' : ''}`);
   return `<ul class="doc-list" data-testid="doc-list">${docs.map((d, di) => `<li><strong>${esc(d.fileName)}</strong> <span class="small muted">${esc(d.documentType || '')}</span>
     <ul>${(d.entries || []).map((e, ei) => `<li class="small">${lbl(e)} ${d.added?.[ei] ? '<span class="chip ok">Added</span>' : `<button type="button" class="link" data-add-doc="${di}:${ei}">Add to my estimate</button>`}</li>`).join('') || '<li class="small muted">Nothing we could use automatically. Admissions can review it with you.</li>'}</ul></li>`).join('')}</ul>`;
 }
 
-// What may still be needed after Core, from hour totals. A curriculum review decides how much
-// prior coursework actually fills the gap, so rough answers give a range, never a promise.
 const hrsRange = (a, b2) => (a === b2 ? plural(a, 'hour') : `${a}–${b2} hours`);
 const moneyRange = (a, b2) => (a === b2 ? a : `${a}–${b2}`);
-function afterCoreText(ac, b) {
-  if (!ac) return '';
-  const label = esc(b.trainingLabel);
-  const gap = ac.status === 'mapped'
-    ? `Core covers ${ac.coveredCore} Core Knowledge and ${ac.coveredSkills} ${label} hours, leaving <strong>${[ac.gapCore ? `${ac.gapCore} Core Knowledge` : '', ac.gapSkills ? `${ac.gapSkills} ${label}` : ''].filter(Boolean).join(' and ') || 'no'} hours</strong> before prior education.`
-    : `Core’s 99 hours leave about <strong>${ac.gapTotal} hours</strong> of the ${b.education}. The split between Core Knowledge and skills training is still being confirmed for this credential.`;
-  const range = ac.min === ac.max && ac.basis === 'none' ? ''
-    : ` ${ac.upTo > 0 ? `Up to ${ac.upTo} of your prior hours could reduce the coursework you still need: ` : ''}estimated <strong data-testid="after-core-range">${hrsRange(ac.min, ac.max)}</strong> remaining${ac.status === 'mapped' && ac.basis === 'categories' && ac.maxSkills === 0 && ac.gapSkills === 0 ? ' (Core Knowledge)' : ''}.`;
-  const cost = ac.costMin ? ` <span data-testid="after-core-cost">Estimated cost if purchased at ${esc(ac.rate)} per hour: <strong>${moneyRange(ac.costMin, ac.costMax)}</strong>.</span>` : '';
-  const live = '';
-  const review = ac.min !== ac.max ? ' A curriculum review will confirm how much your prior coursework fills.' : '';
-  const finish = ' <span data-testid="finish-note">Your prior coursework may cover some of these hours. You can complete any remaining coursework through NWIOI or another provider whose training meets the requirements.</span>';
-  return `${gap}${range}${cost}${live}${review}${finish}`;
-}
+const ELIGIBILITY_NOTE = 'This is an estimate, not a credit decision. NWIOI reviews your transcripts and certificates, and AASECT decides which hours count, including topic coverage.';
 
-function afterCoreBlock() {
-  const ac = result.prior.afterCore;
-  if (!ac) return '';
-  return `<div class="after-core" data-testid="after-core">
-    <h4 class="pay-h">What you may still need after Core</h4>
-    <p class="small">${afterCoreText(ac, result.benchmarks)}</p>
-    ${ac.combinedMin ? `<p class="small muted" data-testid="after-core-total">With Core tuition: ${moneyRange(ac.combinedMin, ac.combinedMax)} estimated in total. Planning estimate.</p>` : ''}
-  </div>`;
-}
-
-// Payoff: potential time and coursework savings, side by side, from the same hour count.
-function savingsBlock(pr) {
-  const sv = pr.potentialSavings;
-  if (!sv) return '';
-  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  const daysText = pr.days > 0 ? `About ${word(pr.days)} full day${pr.days === 1 ? '' : 's'} of training you may not need to repeat` : 'Training you may not need to repeat';
-  return `<div class="savings-block" data-testid="savings-block">
-    <p class="savings-lead" data-testid="savings-lead">Your prior training could save you up to ${plural(sv.hours, 'hour')}${sv.display ? ` and ${esc(sv.display)}` : ''} in additional coursework.</p>
-    <div class="savings-tiles">
-      <div class="tile" data-testid="tile-hours"><span class="tile-label">Estimated educational hours saved</span><strong data-testid="save-hours">${plural(sv.hours, 'hour')}</strong><span>${cap(daysText)}</span></div>
-      ${sv.display ? `<div class="tile" data-testid="tile-dollars"><span class="tile-label">Potential tuition savings</span><strong data-testid="save-dollars">${esc(sv.display)}</strong><span>Up to this much in coursework you may not need to buy, at ${esc(sv.rate)} per CEU${sv.draft ? ' <span class="chip warn">Draft rate · preview only</span>' : ''}</span></div>` : ''}
-    </div>
-    ${sv.display ? `<p class="small" data-testid="savings-sentence">These hours haven’t been reviewed yet. If they count toward your credential and cover coursework you’d otherwise need to take, you could save up to <strong>${esc(sv.display)}</strong> in additional course costs. Admissions will help you confirm which hours count.</p>` : ''}
-  </div>`;
-}
-
-const ELIGIBILITY_NOTE = 'Estimated eligibility only, not confirmed acceptance. NWIOI reviews your transcripts and certificates, and AASECT makes the final determination about which hours count.';
-
-function resultCtas() {
-  const core = result.tracks.core;
-  return `<div class="cta result-ctas" data-testid="result-ctas">
-    ${linkHtml(core.cta.link, 'Review my prior training', 'btn primary big', 'primary-cta')}
-    ${linkHtml(result.calendar, 'Book a free admissions call', 'btn', 'book-call')}
-    ${result.scholarship ? linkHtml(result.scholarship.inquiry, 'Ask about the Equity Scholarship', 'btn', 'equity-cta') : ''}
-  </div>`;
-}
-
-const section = (n, id, title, body, testid) => `<section class="r-sec" id="${id}" data-testid="${testid}" aria-labelledby="${id}-h">
-    <h3 id="${id}-h" class="r-h"><span class="r-n">${n}</span>${esc(title)}</h3>${body}</section>`;
-
-const sarText = (sar) => (sar.status === 'included' ? 'Included'
-  : sar.status === 'notNeeded' ? 'Not needed (you’ve completed one)'
-    : sar.status === 'needed' ? (sar.display || 'Ask admissions')
-      : `${sar.display ? `${sar.display} ` : ''}if you need one (not included in the total)`);
-
-// 1. Educational progress
-function progressSection() {
-  const pr = result.prior, src = pr.sources, b = result.benchmarks, cw = result.tracks.alaCarte.coursework, ac = pr.afterCore;
-  const hasCat = pr.basis === 'categories' && pr.state === 'known';
-  if (pr.state === 'unresolved' || (src && src.state === 'incomplete' && !hasCat)) {
-    const body = pr.unsure || src?.state === 'unsure'
-      ? `<p data-testid="result-body">Not sure? That’s common. We can go through your transcripts and certificates with you and show what may count.</p>${src?.ce?.pending ? `<p class="small" data-testid="pending">${plural(src.ce.pending, 'credit')} with an uncertain approval status will be reviewed with you.</p>` : ''}`
-      : '<p class="small muted" data-testid="result-body">Add your previous education above to see what may count.</p>';
-    return section(1, 'r-progress', 'Educational progress', body, 'r-progress');
-  }
-  const covered = pr.covered || 0;
-  if (covered === 0 && !hasCat) {
-    return section(1, 'r-progress', 'Educational progress', `<p data-testid="result-body">${src ? 'You haven’t reported previous education, and that’s fine.' : 'Add your previous education above to see what may count.'} You’ll need ${b.core} Core Knowledge and ${b.skills} skills training hours.</p>`, 'r-progress');
-  }
-  const lines = [];
-  if (src?.college?.hours) lines.push(`<li data-testid="college-line">Academic coursework: about ${plural(src.college.hours, 'hour')}${src.college.unit === 'credits' ? ` (${src.college.amount} semester credits)` : ''}</li>`);
-  if (src?.ce?.aasectHours) lines.push(`<li data-testid="ce-aasect-line">AASECT-approved CE: about ${plural(src.ce.aasectHours, 'hour')}</li>`);
-  if (src?.ce?.otherCredits) lines.push(`<li data-testid="ce-other-line">CE from another certifying body: ${src.ce.otherCredits} credits, counted at half value (about ${plural(Math.round(src.ce.otherHours), 'hour')})</li>`);
-  if (src?.ce?.pending) lines.push(`<li data-testid="pending">${plural(src.ce.pending, 'hour')} of other education pending review (not counted yet)</li>`);
-  if (hasCat) {
-    lines.push(`<li data-testid="cat-line">Core Knowledge: ${state.core} of ${b.core} hours · ${esc(b.trainingLabel)}: ${state.skills} of ${b.skills} hours</li>`);
-    if (pr.unassigned > 0) lines.push(`<li data-testid="unassigned">About ${plural(pr.unassigned, 'more hour')} not yet assigned to a category</li>`);
-  }
-  const table = hasCat ? `<div class="table-wrap"><table class="req-table" data-testid="req-table">
-      <thead><tr><th scope="col">Category</th><th scope="col">Required</th><th scope="col">May qualify</th><th scope="col">Still needed</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Core Knowledge</th><td>${b.core}</td><td>${state.core}</td><td>${plural(cw.remainingCore, 'hour')}</td></tr>
-        <tr><th scope="row">${esc(b.trainingLabel)}</th><td>${b.skills}</td><td>${state.skills}</td><td>${plural(cw.remainingSkills, 'hour')}</td></tr>
-      </tbody></table></div>` : `<p class="small" data-testid="unassigned-note">These hours aren’t assigned to Core Knowledge or ${esc(b.trainingLabel)} yet. <button type="button" class="link" data-open-categories>Use Detailed Review</button> for a category-by-category estimate.</p>`;
-  const lv = result.live;
-  const liveLine = `<p class="small" data-testid="live-progress">Live (synchronous) hours: ${lv.core.prior ?? 0} of ${lv.core.required} Core Knowledge and ${lv.skills.prior ?? 0} of ${lv.skills.required} skills training entered.</p>`;
-  return section(1, 'r-progress', 'Educational progress', `
-    ${savingsBlock(pr)}
-    <p class="result-big" data-testid="result-body">About <strong>${plural(covered, 'hour')}</strong> of your previous education may count toward the ${b.education} education hours.</p>
-    <ul class="small result-lines" data-testid="source-lines">${lines.join('')}</ul>
-    ${table}${liveLine}
-    <p class="small muted" data-testid="eligibility-note">${esc(ELIGIBILITY_NOTE)}</p>`, 'r-progress');
-}
-
-// 2. Recommended educational pathway
-function pathwaySection() {
-  const rec = result.recommended, core = result.tracks.core;
-  const name = rec === 'core' ? core.name : rec === 'alaCarte' ? 'Individual CE Courses' : rec === 'none' ? 'No additional education needed' : null;
-  if (!result.reasons?.length) return section(2, 'r-pathway', 'Recommended educational pathway', '<p class="small muted" data-testid="rec-pending">Add your previous education to see which path fits.</p>', 'r-pathway');
-  return section(2, 'r-pathway', 'Recommended educational pathway', `
-    ${name ? `<p class="rec-path" data-testid="rec-path"><span class="chip ok">Recommended</span> <strong>${esc(name)}</strong></p>` : '<p class="rec-path" data-testid="rec-path-open"><strong>Either path could fit</strong></p>'}
-    <ul class="small reasons" data-testid="reasons">${result.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-    <p class="small muted">${esc(core.name)}: ${esc(core.keyLine)}. ${esc(core.included.slice(0, 3).join(' · '))}.</p>`, 'r-pathway');
-}
-
-// 3. Additional coursework, if needed
-function courseworkSection() {
-  const v = result.investment, core = result.tracks.core, cw = result.tracks.alaCarte.coursework, lv = result.live, b = result.benchmarks;
-  if (result.recommended === 'none') return section(3, 'r-coursework', 'Additional coursework', '<p data-testid="coursework-none">None needed based on your answers. Admissions can confirm your topics and live hours.</p>', 'r-coursework');
-  const c = v.core, a = v.alaCarte;
-  const acx = result.prior.afterCore;
-  const coreLine = c ? `<li data-testid="core-line"><strong>With the ${esc(core.name)}:</strong> about ${hrsRange(c.additionalMin, c.additionalMax)} beyond its 99 hours (${moneyRange(c.additionalCostMin, c.additionalCostMax)} as individual CE courses at ${esc(result.prior.planningRate)} per hour). The program leaves ${acx.gapCore ?? acx.gapTotal} ${acx.gapCore !== null ? 'Core Knowledge ' : ''}hours open before prior education${acx.upTo ? `; up to ${acx.upTo} of your prior hours could reduce that, and a curriculum review will confirm how much` : ''}.</li>` : '';
-  const alaLine = a ? `<li data-testid="ala-line"><strong>With Individual CE Courses only:</strong> about ${plural(a.hours, 'hour')} (${a.remainingCore} Core Knowledge, ${a.remainingSkills} ${esc(b.trainingLabel.toLowerCase())}), ${esc(a.courseCostDisplay)} at ${esc(result.prior.planningRate)} per hour.</li>`
-    : cw.state !== 'known' ? `<li data-testid="ala-line">Individual CE Courses: <button type="button" class="link" data-open-categories>use Detailed Review</button> to see hours by category.</li>` : '';
-  const live = `<li data-testid="live-req-skills"><strong>Live skills training:</strong> ${lv.skills.required} hours required. ${lv.skills.coreProvides !== null ? `The ${esc(core.name)} includes ${plural(lv.skills.coreProvides, 'live hour')}${core.workshops ? ` (${core.workshops.count} ${core.workshops.cadence} ${core.workshops.hours}-hour workshops)` : ''}, leaving ${plural(lv.skills.remainingWithCore, 'hour')}.` : ''} Without it: ${plural(lv.skills.remainingWithout, 'live hour')} still needed${lv.individualLiveAvailable ? '' : ' (individual NWIOI CE courses don’t currently include live hours)'}.</li>
-    <li data-testid="live-req-core"><strong>Live Core Knowledge:</strong> ${lv.core.required} hours required. ${lv.core.coreProvides === null ? `Ask admissions how many of the ${esc(core.name)}’s Core Knowledge hours are live.` : lv.core.coreProvides === 0 ? `The ${esc(core.name)}’s Core Knowledge hours are asynchronous, so plan for ${plural(lv.core.remainingWithout, 'live hour')} elsewhere.` : `The ${esc(core.name)} includes ${plural(lv.core.coreProvides, 'live hour')}.`}</li>`;
-  return section(3, 'r-coursework', 'Additional coursework, if needed', `
-    <ul class="small result-lines" data-testid="result-lines">${coreLine}${alaLine}${live}</ul>
-    <p class="small"><button type="button" class="link" data-mode="ala" data-testid="ala-action">Customize Individual CE Courses</button> · ${linkHtml(core.secondary.link, core.secondary.label, 'small', 'library-link')}</p>
-    <p class="small muted">${esc(result.prior.libraryNote || '')} You can also complete coursework with another provider whose training meets the requirements.</p>`, 'r-coursework');
-}
-
-// 4. SAR
-function sarSection() {
-  const sar = result.investment.sar;
-  const body = sar.status === 'notNeeded' ? '<p data-testid="sar-status">You’ve completed a SAR, so nothing is added. Admissions can confirm it meets the requirement.</p>'
-    : sar.status === 'needed' ? `<p data-testid="sar-status">You’ll need a SAR: <strong>${esc(sar.display || 'ask admissions')}</strong> through NWIOI, offered separately. It’s included in your educational investment below.</p>`
-      : `<p data-testid="sar-status">AASECT requires a 14-hour SAR. NWIOI offers one separately${sar.display ? ` for ${esc(sar.display)}` : ''}. Tell us above if you’ve completed one.</p>`;
-  return section(4, 'r-sar', 'SAR (Sexuality Attitude Reassessment)', body, 'r-sar');
-}
-
-// 5. Remaining supervision requirements (AASECT, not an NWIOI purchase)
-function supervisionReqSection() {
-  const s = result.supervision;
-  const known = s.completedIndividual !== null || s.completedGroup !== null;
-  const status = known
-    ? `<ul class="small result-lines" data-testid="sup-remaining">
-        <li>Completed: ${plural(s.completedIndividual ?? 0, 'individual hour')} and ${plural(s.completedGroup ?? 0, 'group hour')}${s.groupNotCounted ? ` (${plural(s.groupNotCounted, 'group hour')} over AASECT’s ${s.groupMax}-hour group limit won’t count)` : ''}.</li>
-        <li>Still needed: <strong>${plural(s.remaining, 'hour')}</strong>${s.remaining ? `: at least <strong>${plural(s.remainingIndividual, 'individual hour')}</strong>${s.remainingGroupAllowed ? `, and up to ${plural(s.remainingGroupAllowed, 'hour')} that may be group supervision` : ''}` : ''}.</li>
-      </ul>`
-    : '<p class="small muted" data-testid="sup-remaining">Add the individual and group hours you’ve completed above to see what remains.</p>';
-  return section(5, 'r-supervision', 'Remaining supervision requirements', `
-    <p class="small" data-testid="sup-requirement">AASECT requires <strong>${s.required} supervision hours</strong> with a certified supervisor: at least ${s.individualMin} individual, up to ${s.groupMax} group, over at least ${s.minMonths} months. This is a certification requirement, and you can meet it with NWIOI or an independent eligible supervisor.</p>
-    ${status}`, 'r-supervision');
-}
-
-// 6. Optional NWIOI supervision offering
-function offeringSection() {
-  const o = result.offering, s = result.supervision, core = result.tracks.core;
-  if (!o) return section(6, 'r-offering', 'Optional NWIOI supervision', `<p class="small" data-testid="supervision-note">${esc(s.note || 'Ask admissions about NWIOI supervision.')}</p>`, 'r-offering');
-  const f = o.full, p = o.partial;
-  const indep = s.plan === 'independent';
-  const partial = p && o.needed === false ? '<p class="small" data-testid="offering-partial">You’ve completed the supervision hours AASECT requires, so you don’t need NWIOI’s offering.</p>'
-    : p && !p.isFull ? `<p class="small" data-testid="offering-partial"><strong>Based on what you still need:</strong> ${plural(p.individualHours, 'individual hour')}${p.groupHours ? ` and ${plural(p.groupHours, 'group hour')} in ${plural(p.groupSessions, `${p.groupSessionHours}-hour session`)}${p.extraGroupHours ? ` (includes ${plural(p.extraGroupHours, 'extra hour')}, since group sessions are ${p.groupSessionHours} hours)` : ''}` : ''}: <strong>${esc(p.totalDisplay)}</strong>.</p>` : '';
-  return section(6, 'r-offering', 'Optional NWIOI supervision', `
-    <div class="offer-card" data-testid="offering-full">
-      <p class="offer-h"><strong>NWIOI ${esc(result.pathName)} supervision</strong> <span class="offer-price" data-testid="offering-total">${esc(f.totalDisplay)}</span></p>
-      <p class="small">${f.individualHours} individual hours · ${f.groupHours} group hours in ${f.groupSessions} ${f.groupSessionHours}-hour sessions</p>
-      <p class="small muted">${esc(f.description)} Individual and group hours aren’t interchangeable within the offering.</p>
-    </div>
-    ${partial}
-    ${indep ? '<p class="small" data-testid="offering-independent">You’ve chosen to work with an independent supervisor. That’s completely fine, and you can still ask us about NWIOI supervision anytime.</p>' : ''}
-    <label class="small include-sup"><input type="checkbox" data-include-sup ${state.includeSupervision && !indep ? 'checked' : ''} ${indep || o.needed === false ? 'disabled' : ''}> Include optional supervision in a combined estimate</label>
-    <p class="small muted">${o.discountsApply ? '' : `Payment discounts for the ${esc(core.name)} don’t apply to supervision. `}Supervision is never added to your educational investment automatically.</p>`, 'r-offering');
-}
-
-// 7. Estimated investment and payment plans
-function investmentSection() {
-  const v = result.investment, core = result.tracks.core;
-  const c = v.core, a = v.alaCarte, rec = v.recommended;
-  const coreCol = c ? `<div class="inv-col${rec === 'core' ? ' is-recommended' : ''}" data-testid="inv-core">
-      <h4>${esc(core.name)}</h4>
-      <dl class="inv-list">
-        <dt>Program tuition</dt><dd data-testid="inv-core-tuition">${esc(c.tuitionDisplay)}</dd>
-        <dt>Additional CE courses at ${esc(result.prior.planningRate)} per hour</dt><dd data-testid="inv-core-additional">${hrsRange(c.additionalMin, c.additionalMax)} · ${moneyRange(c.additionalCostMin, c.additionalCostMax)}</dd>
-        <dt>SAR</dt><dd data-testid="inv-core-sar">${sarText(c.sar)}</dd>
-        <dt class="inv-total">Estimated educational investment</dt><dd class="inv-total" data-testid="inv-core-total">${moneyRange(c.totalMinDisplay, c.totalMaxDisplay)}</dd>
-      </dl></div>` : '';
-  const alaCol = `<div class="inv-col${rec === 'alaCarte' || rec === 'none' ? ' is-recommended' : ''}" data-testid="inv-ala">
-      <h4>Individual CE Courses</h4>
-      ${a ? `<dl class="inv-list">
-        <dt>Courses at ${esc(result.prior.planningRate)} per hour</dt><dd data-testid="inv-ala-courses">${plural(a.hours, 'hour')} · ${esc(a.courseCostDisplay)}</dd>
-        <dt>SAR</dt><dd data-testid="inv-ala-sar">${sarText(a.sar)}</dd>
-        <dt class="inv-total">Estimated educational investment</dt><dd class="inv-total" data-testid="inv-ala-total">${esc(a.totalDisplay)}</dd>
-      </dl>` : '<p class="small" data-testid="inv-ala-pending">Use <button type="button" class="link" data-open-categories>Detailed Review</button> to compare individual courses by category.</p>'}
-    </div>`;
-  const combined = v.combined ? `<div class="combined" data-testid="combined"><p><strong>Combined estimate with optional supervision:</strong> <span data-testid="combined-total">${moneyRange(v.combined.totalMinDisplay, v.combined.totalMaxDisplay)}</span></p>
-      <p class="small muted">Your educational investment plus ${esc(v.combined.supervisionDisplay)} for NWIOI supervision. Supervision is priced separately and isn’t discounted.</p></div>` : '';
-  return section(7, 'r-investment', 'Estimated investment and payment plans', `
-    <h4 class="inv-h" id="inv-h">${esc(v.title)}</h4>
-    <p class="small" data-testid="investment-excludes">${esc(v.excludes)}</p>
-    <div class="inv-grid" data-testid="investment">${coreCol}${alaCol}</div>
-    ${result.notes?.length ? `<ul class="small notes" data-testid="notes">${result.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    ${paymentOptions()}
-    ${combined}`, 'r-investment');
-}
-
-function quickResult() {
+// ---------------- the education estimate (directly below the inputs)
+function resultBlock() {
   if (!result) return '';
-  const note = `<aside class="planning-note" data-testid="planning-note"><strong>This is a planning estimate.</strong> ${esc(PLANNING_NOTE)}</aside>`;
-  const ph = result.philosophy;
-  return `<div class="quick-result results" data-testid="quick-result">
-    <p class="result-h" data-testid="result-h">Your estimate</p>
-    ${ph ? `<p class="philosophy-results" data-testid="philosophy-results">${esc(ph.results)}</p>` : ''}
-    ${progressSection()}${pathwaySection()}${courseworkSection()}${sarSection()}${supervisionReqSection()}${offeringSection()}${investmentSection()}
-    ${note}
-    ${resultCtas()}
-    <p class="small"><button type="button" class="btn start-over-inline" data-start-over data-testid="start-over-bottom">Start over</button></p>
-  </div>`;
+  const pr = result.prior, ps = pr.programSavings, core = result.tracks.core, b = result.benchmarks, v = result.investment, c = v.core, lv = result.live;
+  const src = pr.sources;
+  const ed = result.tracks.core;
+  // Headline: hours avoided and coursework spending avoided, against the post-program baseline.
+  let head;
+  if (ps) {
+    const hours = ps.exact ? plural(ps.hoursMin, 'hour') : `0–${ps.hoursMax} hours`;
+    const dollars = ps.dollarsMin ? moneyRange(ps.dollarsMin, ps.dollarsMax) : null;
+    head = `<div class="savings-tiles">
+        <div class="tile" data-testid="tile-hours"><span class="tile-label">Hours you could avoid repeating</span><strong data-testid="save-hours">${hours}</strong></div>
+        <div class="tile" data-testid="tile-dollars"><span class="tile-label">Coursework spending you could avoid</span><strong data-testid="save-dollars">${esc(dollars || 'Ask admissions')}</strong></div>
+      </div>
+      <p class="small" data-testid="savings-basis">Compared with the ${ps.baselineHours} hours${ps.baselineCost ? ` (${esc(ps.baselineCost)} at ${esc(ps.rate)} per hour)` : ''} you’d still need after NWIOI’s 99-hour program. Program tuition doesn’t change.</p>
+      ${ps.exact ? '' : '<p class="small" data-testid="savings-range">A range, because we don’t yet know which requirements your coursework covers. <button type="button" class="link" data-open-categories>Add hours by category</button> for an exact figure.</p>'}
+      ${ps.overlapHours ? `<p class="small muted" data-testid="savings-overlap">${plural(ps.overlapHours, 'hour')} of your coursework repeat${ps.overlapHours === 1 ? 's' : ''} what the program already teaches, so ${ps.overlapHours === 1 ? 'it doesn’t' : 'they don’t'} lower the cost.</p>` : ''}
+      ${ps.pendingHours ? `<p class="small" data-testid="pending">If your ${plural(ps.pendingHours, 'unsure hour')} qualif${ps.pendingHours === 1 ? 'ies' : 'y'}: up to ${plural(ps.pendingUpTo, 'more hour')}${ps.pendingDollars ? ` (${esc(ps.pendingDollars)})` : ''} could be avoided.</p>` : ''}`;
+  } else if (pr.unsure || src?.state === 'unsure' || (src?.ce?.pending && !src?.total)) {
+    head = `<p data-testid="result-body">We’ll review your ${src?.ce?.pending ? `${plural(src.ce.pending, 'unsure hour')} of ` : ''}prior coursework with you. Until it’s confirmed, here’s the estimate without credit for it.</p>`;
+  } else {
+    head = `<p class="muted" data-testid="result-body">Enter your prior coursework above to see what it could save. Until then, here’s the estimate without prior credit.</p>`;
+  }
+  const parts = [];
+  if (src?.college?.hours) parts.push(`${src.college.hours} from college classes${src.college.unit === 'credits' ? ` (${src.college.amount} semester credit${src.college.amount === 1 ? '' : 's'} × 15)` : ''}`);
+  if (src?.ce?.aasectHours) parts.push(`${src.ce.aasectHours} from AASECT-approved CE`);
+  if (src?.ce?.otherHours) parts.push(`${src.ce.otherHours} from other certifying-body CE (half of ${src.ce.otherCredits} credits)`);
+  const counted = src?.total ? `<p class="small" data-testid="counted-hours"><strong>Your prior coursework counts as about ${plural(src.total, 'hour')}</strong>${parts.length > 1 ? `: ${parts.join(' + ')}` : parts.length ? ` (${parts[0]})` : ''}.${typeof state.core === 'number' && typeof state.skills === 'number' ? ' Your Detailed Review category totals are used for the estimate instead, so nothing is counted twice.' : ''}</p>` : '';
+  const covers = `<p class="small" data-testid="program-covers"><strong>The 99-hour program covers 99 of the ${b.education} education hours:</strong> ${esc(ed.included.slice(0, 3).join(', ').replace(/asynchronous/g, 'self-paced'))}${ed.durationMonths ? `, over ${ed.durationMonths} months` : ''}. Its 30 live hours are skills training classes.</p>`;
+  const sar = v.sar;
+  const sarRow = sar.status === 'notNeeded' ? '<td data-testid="est-sar">$0 (completed)</td>'
+    : sar.status === 'needed' ? `<td data-testid="est-sar">${esc(sar.display || 'Ask admissions')}</td>`
+      : `<td data-testid="est-sar">Possibly ${esc(sar.display || '')}</td>`;
+  const remRange = ps ? hrsRange(ps.remainingMin, ps.remainingMax) : c ? hrsRange(c.additionalMin, c.additionalMax) : '';
+  const table = c ? `<table class="math est-table" data-testid="est-table"><tbody>
+      <tr><th scope="row">Program tuition</th><td data-testid="est-tuition">${esc(c.tuitionDisplay)}</td></tr>
+      <tr><th scope="row">Remaining coursework: ${remRange} at ${esc(pr.planningRate)} per hour</th><td data-testid="est-remaining">${moneyRange(c.additionalCostMin, c.additionalCostMax)}</td></tr>
+      <tr><th scope="row">SAR</th>${sarRow}</tr>
+      <tr class="total"><th scope="row">Estimated total</th><td data-testid="est-total">${moneyRange(c.totalMinDisplay, c.totalMaxDisplay)}${sar.status === 'optional' || sar.status === 'unanswered' ? ` <span class="small muted">+ ${esc(sar.display || '')} if you need SAR</span>` : ''}</td></tr>
+    </tbody></table>
+    ${sar.status === 'optional' || sar.status === 'unanswered' ? `<p class="small muted" data-testid="sar-condition">SAR: ${esc(sar.condition || '')}</p>` : ''}` : `<p data-testid="est-tuition">${esc(core.price.confirmText || 'Ask admissions')}</p>`;
+  // Live classes: prior gap, what the program covers, what's left.
+  const liveRow = (k, label) => {
+    const x = lv[k];
+    const yours = x.entered === null ? 'Not entered' : `${x.prior ?? 0}${x.entered !== x.prior && x.entered !== null ? ` (you entered ${x.entered})` : ''}`;
+    const gap = x.priorGap === null ? 'Unknown' : plural(x.priorGap, 'hour');
+    const covers = x.programUnconfirmed ? 'To be confirmed' : plural(x.programCovers ?? 0, 'hour');
+    const left = x.afterProgram === null ? 'Unknown' : plural(x.afterProgram, 'hour');
+    return `<tr data-testid="live-row-${k}"><th scope="row">${esc(label)}</th><td>${x.required}</td><td>${yours}</td><td>${gap}</td><td>${covers}</td><td><strong>${left}</strong></td></tr>`;
+  };
+  const unresolved = lv.unresolved.length ? `<div class="notice warn live-unresolved" data-testid="live-unresolved"><strong>Live classes still to arrange:</strong> ${lv.unresolved.map((u) => `${u.hours === null ? 'up to ' + u.required : u.hours} live ${u.key === 'core' ? 'Core Knowledge' : 'skills'} class hours${u.programUnconfirmed ? ' (we’re confirming whether the program includes live Core Knowledge classes)' : ''}`).join('; ')}. These may come from another provider; their cost is unknown until confirmed and isn’t in the total.</div>` : '';
+  const live = `<h3 class="sub-h">Live class requirements</h3>
+    <div class="table-wrap"><table class="req-table live-table" data-testid="live-table"><thead><tr><th scope="col">Category</th><th scope="col">Required</th><th scope="col">Your live hours</th><th scope="col">Gap before program</th><th scope="col">Program covers</th><th scope="col">Still needed</th></tr></thead>
+      <tbody>${liveRow('core', 'Core Knowledge')}${liveRow('skills', b.trainingLabel)}</tbody></table></div>
+    ${unresolved}
+    ${(pr.liveIssues || []).map((i) => `<p class="small notice" data-testid="live-issue">${esc(i.message)}</p>`).join('')}`;
+  const cw = result.tracks.alaCarte.coursework;
+  const individual = det('individual', 'Prefer individual courses instead?', `
+    ${cw.state === 'known' ? `<p class="small" data-testid="individual-estimate">Without the program, you’d still need about <strong>${plural(cw.remaining, 'hour')}</strong> (${cw.remainingCore} Core Knowledge, ${cw.remainingSkills} skills training)${cw.cost ? `, about ${esc(cw.cost.display)} at ${esc(cw.cost.rate)} per hour` : ''}, plus ${plural(lv.skills.priorGap ?? b.skillsLiveMin, 'live skills class hour')} from another provider${lv.individualLiveAvailable ? '' : ', since individual NWIOI courses don’t currently include live classes'}.</p>` : '<p class="small">Add hours by category in Detailed Review to see what you’d need through individual courses.</p>'}
+    <p class="small"><button type="button" class="link" data-mode="ala" data-testid="ala-action">Build an individual-course estimate</button>${result.library ? ` · ${linkHtml(result.library, 'Browse NWIOI courses', 'small', 'library-link')}` : ' · Ask admissions which individual courses are currently available.'}</p>`, 'individual-more');
+  const pay = core.paymentOptions?.length || result.scholarship ? det('pay-more', 'Payment plans and scholarships', paymentOptions() || equityBlock(), 'pay-more') : '';
+  const reqs = det('reqs-more', `What AASECT requires for ${esc(result.pathName)}`, requirementsGuide(pathCfg()), 'reqs-more');
+  return `<section class="card result" id="result" data-testid="quick-result" aria-labelledby="result-h">
+    <h2 id="result-h" class="result-h" data-testid="result-h">What your prior coursework could save</h2>
+    ${head}
+    ${counted}
+    ${covers}
+    ${table}
+    ${live}
+    <p class="small muted" data-testid="eligibility-note">${esc(ELIGIBILITY_NOTE)}</p>
+    <div class="cta result-ctas" data-testid="result-ctas">
+      ${linkHtml(core.enrollAction.link, core.enrollAction.label, 'btn primary big', 'enroll-cta')}
+      ${linkHtml(core.cta.link, 'Have my prior training reviewed', 'review-link', 'primary-cta')}
+    </div>
+    <div class="secondary-disclosures">${pay}${individual}${reqs}</div>
+    <p class="small muted" data-testid="price-note">${result.preview ? 'Preview: prices and terms are provisional until NWIOI confirms them. ' : ''}Taxes and processing fees, if any, aren’t included.</p>
+  </section>`;
 }
 
-// ------------------------------------------------------------------ the two options, as short rows
+// ---------------- optional NWIOI supervision (below the education estimate)
+function supervisionBlock(p) {
+  if (!result) return '';
+  const s = result.supervision;
+  const types = s.supervisorTypes.length ? s.supervisorTypes.join(' or an ') : 'AASECT-certified supervisor';
+  return `<section class="card supervision-card" id="supervision" data-testid="r-supervision" aria-labelledby="sup-h">
+    <h2 id="sup-h" class="step-h">Optional: add NWIOI supervision</h2>
+    <p class="small" data-testid="sup-requirement">AASECT requires <strong>${s.required} supervision hours</strong> for this credential: at least ${s.individualMin} individual and up to ${s.groupMax} group. You can work with NWIOI or a qualified independent supervisor. Your education estimate above stays the same either way.</p>
+    <div class="grid2">
+      <div class="field"><label for="sup-ind">Individual supervision hours you’ve completed</label><input type="number" id="sup-ind" data-sup="supInd" min="0" step="1" inputmode="numeric" value="${state.supInd ?? ''}" placeholder="—"></div>
+      <div class="field"><label for="sup-grp">Group supervision hours you’ve completed</label><input type="number" id="sup-grp" data-sup="supGrp" min="0" step="1" inputmode="numeric" value="${state.supGrp ?? ''}" placeholder="—"></div>
+    </div>
+    <p class="small muted" data-testid="sup-types">With an ${esc(types)}.</p>
+    <div id="sup-dyn">${supDynamic()}</div>
+  </section>`;
+}
+function supDynamic() {
+  const s = result.supervision, o = result.offering, v = result.investment;
+  const known = s.enteredIndividual !== null || s.enteredGroup !== null;
+  const table = known ? `<div class="table-wrap"><table class="req-table" data-testid="sup-table"><thead><tr><th scope="col">Supervision</th><th scope="col">Entered</th><th scope="col">Credited</th><th scope="col">Not credited</th></tr></thead><tbody>
+      <tr><th scope="row">Individual</th><td>${s.enteredIndividual ?? 0}</td><td>${s.creditedIndividual ?? 0}</td><td>${s.excludedIndividual ? `${s.excludedIndividual} (beyond the ${s.required} required)` : '0'}</td></tr>
+      <tr><th scope="row">Group</th><td>${s.enteredGroup ?? 0}</td><td>${s.creditedGroup ?? 0}</td><td>${s.groupNotCounted ? `${s.groupNotCounted} (over the ${s.groupMax}-hour group limit)` : '0'}</td></tr>
+    </tbody></table></div>
+    <p data-testid="sup-remaining"><strong>Still needed: ${plural(s.remaining, 'hour')}</strong>${s.remaining ? `: at least ${plural(s.remainingIndividual, 'individual hour')}${s.remainingGroupAllowed ? `, and up to ${plural(s.remainingGroupAllowed, 'hour')} that can be group` : ''}` : ''}.</p>` : '';
+  const pkg = o ? `<div class="offer-card" data-testid="offering-full">
+      <p class="offer-h"><strong>NWIOI ${esc(result.pathName)} supervision</strong> <span class="offer-price" data-testid="offering-total">${esc(o.full.totalDisplay)}</span></p>
+      <p class="small">${o.full.individualHours} individual hours and ${o.full.groupHours} group hours in ${o.full.groupSessions} ${o.full.groupSessionHours}-hour sessions. Individual and group hours aren’t interchangeable.</p>
+      <label class="small include-sup"><input type="checkbox" data-include-sup ${state.includeSupervision ? 'checked' : ''}> Add NWIOI supervision to my estimate</label>
+      <p class="small muted">If you need fewer hours, ask admissions about a partial plan. Program payment discounts don’t apply to supervision.</p>
+    </div>
+    ${v.combined ? `<p class="combined" data-testid="combined"><strong>Education + NWIOI supervision:</strong> <span data-testid="combined-total">${moneyRange(v.combined.totalMinDisplay, v.combined.totalMaxDisplay)}</span><br><span class="small muted">Your education estimate (${moneyRange(v.core.totalMinDisplay, v.core.totalMaxDisplay)}) plus ${esc(v.combined.supervisionDisplay)} for supervision.</span></p>` : ''}`
+    : `<p class="small" data-testid="supervision-note">${esc(s.note || '')} ${linkHtml(result.booking, 'Ask about NWIOI supervision packages', 'small', 'supervision-inquiry')}</p>`;
+  return `${table}
+    ${det('sup-conditions', 'What else AASECT checks', `<ul class="small" data-testid="sup-conditions">${s.conditions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, 'sup-conditions')}
+    ${pkg}
+  `;
+}
+
 function optionsSection() {
   if (!state.path || !deciding()) return '';
-  return `<section class="card" data-testid="deciding">
-      <h2>Not sure which credential fits?</h2>
-      <p>Sex therapist, sexuality counselor and sexuality educator credentials have different training and supervision requirements. In a free admissions call, we’ll talk about your background and goals, explain how each credential works, and help you choose a direction.</p>
-      <div class="cta">${linkHtml(config.links.calendar || config.links.scheduling, 'Talk through my options', 'btn primary big', 'primary-cta')}</div>
-    </section>`;
+  return decidingComparison();
 }
 
-function compareDetails() {
-  const core = result.tracks.core;
-  const comp = core.kind === 'comprehensive';
-  const sar = result.investment?.sar;
-  const rows = [
-    ['Education', `${esc(core.included.slice(0, 3).join(', '))} (99 hours)`, 'The courses you still need, at $35 per hour'],
-    ['Supervision', comp ? esc((core.included.find((x) => x.startsWith('Supervision')) || '').replace(/^Supervision: /, '')) : 'Available separately (not included in tuition)', 'Available separately'],
-    ['SAR', comp ? 'Included' : `Available separately${sar?.display ? ` (${esc(sar.display)})` : ''}`, `Available separately${sar?.display ? ` (${esc(sar.display)})` : ''}`],
-    ['Price', `Package tuition${known(core.price) ? `: ${esc(core.price.display)}` : ''}`, 'Based on what you choose'],
-    ['Payment options', (core.paymentOptions || []).length ? core.paymentOptions.map((o) => `${esc(o.label)}${o.discountPercent ? ` (${o.discountPercent}% off)` : ''}`).join(', ') : 'Ask admissions', 'Pay as you buy'],
-    ['Good fit if', comp ? 'You want a complete, guided path with supervision' : 'You still need most of the coursework the Education Core covers', 'Your prior training already covers much of what Core teaches'],
-  ];
-  return det('compare', '<span id="compare-h">Compare full details</span>', `
-    <div class="table-wrap"><table class="compare-table" data-testid="compare-table">
-      <thead><tr><th scope="col"><span class="sr-only">Detail</span></th><th scope="col">${esc(core.name)} <span class="tier">Tier I</span></th><th scope="col">À La Carte <span class="tier">Tier II</span></th></tr></thead>
-      <tbody>${rows.map(([h, a, b]) => `<tr><th scope="row">${h}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody>
-    </table></div>
-    ${core.extraLinks?.length ? `<p class="small">${core.extraLinks.map((x) => linkHtml(x.link, x.label, 'small')).join(' · ')}</p>` : ''}
-    ${core.enroll ? `<p class="small">${linkHtml(core.enroll, `Ready to enroll? Start your ${core.name} enrollment`, 'small', 'enroll')}</p>` : ''}`, '', 'compare');
-}
-
-// ------------------------------------------------------------------ À La Carte builder (behind a link)
+// ------------------------------------------------------------------ individual-course builder (behind a link)
 function alaFlow(p) {
   const b = p.benchmarks;
   return `
   <section class="card flow" id="ala-flow" aria-labelledby="ala-h">
-    <h2 id="ala-h">Build your À La Carte estimate</h2>
+    <h2 id="ala-h">Build an individual-course estimate</h2>
     <p class="small">Choose the individual courses you still need, and add SAR if you need one. Your estimate updates as you go. Supervision is available separately and isn’t included.</p>
     <div id="ala-courses">${result ? alaCourses() : ''}</div>
     <div id="ala-result" class="result-box" aria-live="polite">${result ? alaResult() : ''}</div>
@@ -532,30 +466,21 @@ function flowSection() {
 let lastBarValue = null;
 let rowsVisible = true;
 function renderBar() {
-  const active = state.path && !deciding() && result;
+  const active = state.path && !deciding() && result && result.investment?.core;
   $bar.classList.toggle('is-shown', Boolean(active) && !rowsVisible);
   $bar.setAttribute('aria-hidden', String(!(active && !rowsVisible)));
   if (!active) { $bar.innerHTML = ''; lastBarValue = null; return; }
-  const ala = result.tracks.alaCarte, core = result.tracks.core;
-  const useAla = state.mode === 'ala';
-  const t = useAla ? ala : core;
-  const label = useAla ? (ala.fewerThanNeeded ? 'Your selected items' : 'Estimated cost with NWIOI') : 'Package tuition';
-  const value = known(t.price) ? t.price.display + (t.price.complete === false ? '+' : '') : t.price.confirmText;
-  const parts = [];
-  if (!useAla && core.price.payInFull) parts.push(`Pay in full: ${core.price.payInFull.display} (${core.price.payInFull.percent}% off)`);
-  if (!useAla && result.prior.covered > 0) parts.push(`${result.prior.covered} prior hours may count`);
-  if (useAla && !known(ala.price)) parts.push('Your estimate updates as you choose');
-  const sub = parts.join(' · ') || 'Planning estimate';
-  const name = useAla ? 'À La Carte' : core.name;
-  const changed = lastBarValue !== null && lastBarValue !== name + value + sub;
-  lastBarValue = name + value + sub;
+  const c = result.investment.core, ps = result.prior.programSavings;
+  const value = moneyRange(c.totalMinDisplay, c.totalMaxDisplay);
+  const sub = ps && ps.dollarsMax && ps.dollarsMax !== '$0' ? `Prior coursework could save ${ps.exact ? ps.dollarsMin : `up to ${ps.dollarsMax}`}` : 'Estimated total with NWIOI’s 99-hour program';
+  const changed = lastBarValue !== null && lastBarValue !== value + sub;
+  lastBarValue = value + sub;
   $bar.innerHTML = `<div class="wrap estimate-inner">
       <div class="estimate-text" aria-live="polite" aria-atomic="true">
-        <span class="estimate-label">${esc(label)} · <strong>${esc(name)}</strong>${t.price.draft ? ' <span class="chip draft-chip">Draft</span>' : ''}</span>
-        <span class="estimate-value ${known(t.price) ? '' : 'confirm-value'}" data-testid="bar-price">${esc(value)}</span>
+        <span class="estimate-label">Estimated total · <strong>${esc(result.pathName)}</strong></span>
+        <span class="estimate-value" data-testid="bar-price">${esc(value)}</span>
         <span class="estimate-sub" data-testid="bar-sub">${esc(sub)}</span>
       </div>
-      <span class="bar-cta">${linkHtml(config.links.calendar || config.links.scheduling, 'Book a free admissions call', 'btn bar-btn', 'bar-book')}</span>
     </div>`;
   if (changed) {
     const el = $bar.querySelector('.estimate-value');
@@ -566,7 +491,7 @@ function renderBar() {
 let ticking = false;
 function updateBarVisibility() {
   ticking = false;
-  const rows = $main.querySelector('#r-investment');
+  const rows = $main.querySelector('[data-testid="est-table"]');
   let next = rowsVisible;
   if (!rows) next = true;
   else {
@@ -578,7 +503,7 @@ function updateBarVisibility() {
   if (next !== rowsVisible) { rowsVisible = next; renderBar(); }
 }
 function watchRows() {
-  const rows = $main.querySelector('#r-investment');
+  const rows = $main.querySelector('[data-testid="est-table"]');
   if (!rows) rowsVisible = true;
   else { const r = rows.getBoundingClientRect(); if (r.bottom < ($bar.offsetHeight || 90) + 20) rowsVisible = false; else if (r.top > ($bar.offsetHeight || 90)) rowsVisible = true; }
   renderBar();
@@ -603,53 +528,66 @@ function flashChanged(selector) {
 
 function renderResult() {
   withFocus(() => {
-    const q = $main.querySelector('#quick-result-wrap');
-    if (q) q.innerHTML = quickResult();
+    const q = $main.querySelector('#result-wrap');
+    if (q) q.innerHTML = resultBlock();
+    const sup = $main.querySelector('#supervision-wrap');
+    const dyn = $main.querySelector('#sup-dyn');
+    if (dyn && result) dyn.innerHTML = supDynamic();
+    else if (sup) sup.innerHTML = state.path && !deciding() ? supervisionBlock(pathCfg()) : '';
     const opts = $main.querySelector('#options');
     if (opts) opts.innerHTML = optionsSection();
+    for (const k of ['core', 'skills']) {
+      const el = $main.querySelector(`[data-testid="live-issue-${k}"]`);
+      if (el) el.textContent = result?.prior?.liveIssues?.find((x) => x.key === k)?.message || '';
+    }
     const ac = $main.querySelector('#ala-courses');
     if (ac && result) ac.innerHTML = alaCourses();
     const ar = $main.querySelector('#ala-result');
     if (ar && result) ar.innerHTML = alaResult();
-    for (const sel of ['[data-testid="save-hours"]', '[data-testid="save-dollars"]', '[data-testid="result-body"] strong', '[data-testid="combined-cost"]', '[data-testid="price-alaCarte"]', '[data-testid="ala-coursework-cost"]']) flashChanged(sel);
+    for (const sel of ['[data-testid="save-hours"]', '[data-testid="save-dollars"]', '[data-testid="est-total"]', '[data-testid="combined-total"]', '[data-testid="price-alaCarte"]']) flashChanged(sel);
   });
   watchRows();
 }
 
+function renderPrior() {
+  const q = $main.querySelector('#prior-q');
+  if (!q) return;
+  const scrollY = window.scrollY;
+  withFocus(() => { q.innerHTML = priorQuestion(pathCfg()); });
+  window.scrollTo(0, scrollY);
+}
+
+const startOverBtn = (where) => `<button type="button" class="btn start-over" data-start-over data-testid="start-over${where}">↺ Start over</button>`;
 function render() {
   const p = state.path && !deciding() ? pathCfg() : null;
-  const ph = config.philosophy || {};
   $main.innerHTML = `
   <section class="intro hero">
-    <h1>${esc(ph.title || 'Your education should count.')}</h1>
-    <p class="lede-strong" data-testid="tagline">${esc(ph.tagline || 'Save time. Save money. Build on what you already know.')}</p>
-    <p class="lede philosophy" data-testid="philosophy">${esc(ph.body || '')}</p>
-    ${config.preview ? '<p class="notice warn small">Preview mode: this is a review copy. Prices and wording may change before it goes live.</p>' : ''}
+    <h1 data-testid="question">How much time and money could your previous education save you?</h1>
+    <p class="lede" data-testid="tagline">If you enroll in NWIOI’s 99-hour program, coursework you’ve already completed may cover part of what you’d otherwise still need for AASECT certification. Enter what you’ve done to see an estimate.</p>
+    ${config.preview ? '<p class="notice warn small">Preview: a review copy. Prices and wording may change before it goes live.</p>' : ''}
   </section>
   <section class="card start">
-    <div class="between start-row">
-      <div class="picker">${radioGroup('path', 'Which credential are you working toward?', [...config.paths.filter((x) => x.enabled).map((x) => [x.path, x.pathName]), ['deciding', 'I’m still deciding']], state.path)}</div>
-      <button type="button" class="btn start-over" data-start-over data-testid="start-over">↺ Start over</button>
-    </div>
+    <div class="between start-row"><span></span>${startOverBtn('')}</div>
+    ${credentialPicker()}
   </section>
-  ${p ? `<section class="card learned" aria-labelledby="learned-h">
-    <h2 id="learned-h" class="sr-only">Your previous education</h2>
-    ${requirementsGuide(p)}
-    <div class="prior-q" id="prior-q">${priorQuestion(p)}</div>
-    <div id="quick-result-wrap" aria-live="polite">${quickResult()}</div>
-  </section>` : ''}
   <div id="options">${optionsSection()}</div>
+  ${p ? `<section class="card learned" aria-label="Your prior coursework">
+    <div class="prior-q" id="prior-q">${priorQuestion(p)}</div>
+  </section>
+  <div id="result-wrap" aria-live="polite">${resultBlock()}</div>
+  <div id="supervision-wrap">${supervisionBlock(p)}</div>` : ''}
   <div id="flow">${flowSection()}</div>
+  ${state.path ? `<div class="cta bottom-reset">${startOverBtn('-bottom')}</div>` : ''}
   <p class="small muted footnote">NWIOI provides training. AASECT makes certification decisions.</p>`;
   $main.setAttribute('aria-busy', 'false');
   watchRows();
 }
 
-// Start over: clears every input, uploaded-document reference, recommendation, selected pathway,
-// optional purchase, payment-plan view and the locally saved state.
+// Start over: clears every input, uploaded-document reference, estimate and the saved answers.
 function startOver() {
   clearTimeout(timer);
   controller?.abort();
+  seq++;
   state = fresh();
   result = null;
   for (const k of Object.keys(openState)) delete openState[k];
@@ -694,7 +632,7 @@ function requestEstimate(immediate = false) {
     try {
       const res = await fetch('/api/track-estimate', {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ path: state.path, prior: state.prior, core: state.core, skills: state.skills, liveCore: state.liveCore, liveSkills: state.liveSkills, supervisionIndividual: state.supInd, supervisionGroup: state.supGrp, supervisionPlan: state.supPlan, includeSupervision: state.includeSupervision, sar: state.sar, additional: state.additional, alaCarte: state.alaCarte, tuitionOverride: TUITION_OVERRIDE }),
+        body: JSON.stringify({ path: state.path, prior: state.prior, core: state.core, skills: state.skills, liveCore: state.liveCore, liveSkills: state.liveSkills, supervisionIndividual: state.supInd, supervisionGroup: state.supGrp, includeSupervision: state.includeSupervision, sar: state.sar, additional: state.additional, alaCarte: state.alaCarte, tuitionOverride: TUITION_OVERRIDE }),
       });
       const body = await res.json();
       if (mine !== seq) return;
@@ -703,8 +641,8 @@ function requestEstimate(immediate = false) {
       renderResult();
     } catch (err) {
       if (err.name === 'AbortError') return;
-      const opts = $main.querySelector('#options');
-      if (opts) opts.innerHTML = `<div class="card"><p>We couldn’t load tuition right now.</p><div class="cta">${linkHtml(config.links.scheduling, 'Inquire About Training', 'btn primary big', 'primary-cta')}</div></div>`;
+      const w = $main.querySelector('#result-wrap');
+      if (w) w.innerHTML = `<div class="card"><p>We couldn’t load the estimate right now.</p><div class="cta">${linkHtml(config.links.scheduling, 'Ask admissions', 'btn primary big', 'primary-cta')}</div></div>`;
     }
   }, immediate ? 0 : 120);
 }
@@ -752,13 +690,12 @@ $main.addEventListener('input', (ev) => {
   else if (t.dataset.num) { if (t.value !== '') setHours(t.dataset.num, t.value); }
   else if (t.dataset.prior) {
     state.prior[t.dataset.prior] = numOrNull(t.value);
-    state.prior.unsure = false;
-    $main.querySelector('[data-prior-unsure]')?.setAttribute('aria-pressed', 'false');
+    state.notice = null;
     if (t.dataset.prior === 'academic' && state.prior.academicUnit === 'credits') {
       const out = $main.querySelector('[data-testid="credits-out"]');
-      const txt = state.prior.academic > 0 ? `= about ${Math.round(state.prior.academic * 15)} clock hours` : '';
+      const txt = state.prior.academic > 0 ? `= ${Math.round(state.prior.academic * 15 * 100) / 100} class hours` : '';
       if (out) out.textContent = txt;
-      else if (txt) t.parentElement.querySelector('.small.muted')?.insertAdjacentHTML('afterbegin', `<strong data-testid="credits-out">${txt}</strong> `);
+      else if (txt) t.parentElement.querySelector('.small.muted')?.insertAdjacentHTML('beforeend', ` <strong data-testid="credits-out">${txt}</strong>`);
     }
     requestEstimate();
   } else if (t.dataset.sup) {
@@ -839,28 +776,23 @@ function addDocEntry(di, ei) {
 $main.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.name === 'path') {
-    const prev = state.path;
-    state.path = t.value;
-    if (prev !== t.value) { state.alaCarte = freshAla(); state.additional = freshAdditional(); }
-    if (!deciding()) for (const k of ['core', 'skills']) if (typeof state[k] === 'number') state[k] = Math.min(state[k], maxFor(k));
+    if (state.path !== t.value) switchTrack(t.value);
     if (hasCategories()) openState['by-category'] = true;
     result = null;
     render();
     $main.querySelector(`input[name="path"][value="${t.value}"]`)?.focus();
     requestEstimate(true);
   } else if (t.name === 'academicUnit') {
+    // Convert rather than clear: 1 semester credit = 15 class hours.
+    const from = state.prior.academicUnit, v = state.prior.academic;
     state.prior.academicUnit = t.value;
-    state.prior.academic = null;
-    const q = $main.querySelector('#prior-q');
-    const scrollY = window.scrollY;
-    q.innerHTML = priorQuestion(pathCfg());
-    window.scrollTo(0, scrollY);
+    if (typeof v === 'number' && from !== t.value) state.prior.academic = Math.round((t.value === 'credits' ? v / 15 : v * 15) * 100) / 100;
+    renderPrior();
     $main.querySelector(`input[name="academicUnit"][value="${t.value}"]`)?.focus();
     requestEstimate(true);
-  } else if (t.name === 'sar' || t.name === 'supPlan') {
-    state[t.name] = t.value;
-    if (t.name === 'sar') state.alaCarte.sar = null;
-    if (t.name === 'supPlan' && t.value === 'independent') state.includeSupervision = false;
+  } else if (t.name === 'sar') {
+    state.sar = t.value;
+    state.alaCarte.sar = null;
     requestEstimate(true);
   } else if ('includeSup' in t.dataset) {
     state.includeSupervision = t.checked;
@@ -884,12 +816,19 @@ $main.addEventListener('click', (ev) => {
   else if ('openCategories' in t.dataset) {
     const d = $main.querySelector('#by-category');
     if (d) { d.open = true; openState['by-category'] = true; d.scrollIntoView({ block: 'start' }); d.querySelector('input[type=number]')?.focus({ preventScroll: true }); }
-  } else if ('priorUnsure' in t.dataset) {
-    state.prior = { ...freshPrior(), academicUnit: state.prior.academicUnit, unsure: !state.prior.unsure };
-    const q = $main.querySelector('#prior-q');
-    const scrollY = window.scrollY;
-    q.innerHTML = priorQuestion(pathCfg());
-    window.scrollTo(0, scrollY);
+  } else if ('priorNone' in t.dataset) {
+    const had = ['academic', 'aasect', 'other', 'uncertain'].some((k) => state.prior[k] > 0);
+    state.prior = { ...freshPrior(), academicUnit: state.prior.academicUnit, academic: 0, aasect: 0, other: 0, uncertain: 0 };
+    state.notice = had ? 'We set your prior coursework to 0 and cleared the numbers you had entered.' : null;
+    renderPrior();
+    requestEstimate(true);
+  } else if (t.dataset.transfer) {
+    const tr = state.pendingTransfer;
+    if (tr && t.dataset.transfer === 'use') for (const k of TRACK_KEYS) state[k] = tr.values[k] ?? null;
+    if (tr && t.dataset.transfer === 'use' && typeof state.skills === 'number') state.skills = Math.min(state.skills, maxFor('skills'));
+    state.pendingTransfer = null;
+    if (hasCategories()) openState['by-category'] = true;
+    render();
     requestEstimate(true);
   } else if (t.dataset.addDoc) {
     const [di, ei] = t.dataset.addDoc.split(':').map(Number);
