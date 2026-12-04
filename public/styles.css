@@ -683,3 +683,22 @@ details.not-sure[open] { padding-bottom: 6px; }
   .live-table th, .live-table td { width: auto !important; max-width: none !important; min-width: 0 !important; word-break: normal; overflow-wrap: normal; white-space: normal; }
   .est-table .sar-row th, .est-table .sar-row td { border-bottom: 0; }
 }
+
+/* ---- v4: one recommendation + supervision directly under it ---- */
+.rec-card { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-top: 4px solid var(--olive); border-radius: 4px; background: var(--surface); }
+#rec-wrap:focus { outline: none; }
+.rec-kicker { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--rule); margin: 0 0 4px; }
+.rec-title { font-family: var(--serif); font-weight: 400; font-size: 1.5rem; line-height: 1.25; margin: 0 0 6px; }
+.rec-reason { margin: 0 0 10px; }
+.rec-cost { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rec-cost strong { font-size: 1.7rem; line-height: 1.1; }
+.rec-card .cta { margin: 12px 0 0; }
+.followup { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.followup legend { padding: 0; margin-bottom: 4px; }
+.followup .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.followup input[type=number] { width: 110px; }
+.sup-toggle { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; font-size: 1.02rem; cursor: pointer; }
+.sup-toggle:has(input:checked) { border-color: var(--brown); background: var(--accent-soft); }
+.sup-toggle input { width: 20px; height: 20px; accent-color: var(--brown); }
+.details-card > details > summary { font-family: var(--serif); font-size: 1.15rem; }
+.combined strong { font-size: 1.4rem; }

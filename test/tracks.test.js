@@ -332,3 +332,32 @@ test('QA: enrollment action and preview Educator price comparison', () => {
   assert.equal(est('sexuality_educator', { tuitionOverride: 3200 }, { preview: true }).investment.core.tuition, 3200);
   assert.equal(est('sexuality_educator', { tuitionOverride: 3200 }, { preview: false }).tracks.core.price.amount ?? 3915, 3915);
 });
+
+// ---------------- v4: one recommendation (fictional inputs)
+test('v4: recommendation — program vs individual courses, follow-ups, review; supervision never changes it', () => {
+  const d = (p, i) => est(p, i, { preview: true, links: { booking: 'https://example.test/inquire', enroll: 'https://example.test/apply' } }).decision;
+  assert.equal(d('sex_therapist', {}).status, 'needInput');
+  const none = d('sex_therapist', { prior: { academic: 0, aasect: 0, other: 0 } });
+  assert.deepEqual([none.status, none.recommended, none.costDisplay, none.next.label], ['recommend', 'core', '$5,250', 'Apply to the program']);
+  assert.match(none.reason, /30 live skills class hours/);
+  const rough = d('sexuality_counselor', { prior: { academic: 30, aasect: 20, other: 20 } });
+  assert.deepEqual([rough.status, rough.ask], ['followUp', 'core']);
+  const k = d('sexuality_counselor', { prior: { academic: 30, aasect: 20, other: 20 }, core: 40 });
+  assert.deepEqual([k.status, k.ask], ['followUp', 'liveSkills']);
+  const no = d('sexuality_counselor', { prior: { academic: 30, aasect: 20, other: 20 }, core: 40, liveSkillsDone: 'no' });
+  assert.deepEqual([no.recommended, no.costDisplay], ['core', '$3,850']);
+  const yes = d('sexuality_counselor', { prior: { academic: 30, aasect: 20, other: 20 }, core: 40, liveSkillsDone: 'yes' });
+  assert.deepEqual([yes.recommended, yes.costDisplay, yes.next.label], ['alaCarte', '$3,150', 'Plan my courses with admissions']);
+  assert.equal(d('sexuality_counselor', { prior: { academic: 30, aasect: 20, other: 20 }, core: 40, liveSkillsDone: 'unsure' }).status, 'review');
+  assert.equal(d('sex_therapist', { prior: { uncertain: 12 } }).status, 'review');
+  const ed = d('sexuality_educator', { core: 20, skills: 0, sar: 'no' });
+  assert.deepEqual([ed.recommended, ed.costDisplay], ['core', '$5,650']);
+  const done = d('sex_therapist', { core: 90, skills: 60, liveSkills: 30, sar: 'yes' });
+  assert.deepEqual([done.recommended, done.costDisplay], ['alaCarte', '$0 in NWIOI courses']);
+  // Supervision is independent of the coursework recommendation.
+  for (const i of [{ core: 20, skills: 0, sar: 'no' }, { prior: { academic: 0, aasect: 0, other: 0 } }]) {
+    const a = est('sexuality_educator', i).decision, b = est('sexuality_educator', { ...i, includeSupervision: true, supervisionIndividual: 3, supervisionGroup: 10 });
+    assert.deepEqual(b.decision, a);
+    assert.equal(b.investment.combined.totalMin, a.costMin + 2250);
+  }
+});

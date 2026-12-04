@@ -53,6 +53,15 @@ node --test test/e2e.test.js    # full browser flow for all three paths (Playwri
 
 AI is used only to summarize documents, extract course details and **explicitly stated** hours, and suggest areas. If the model returns hours that the document doesn't state, they are discarded and the student gets a follow-up question. All counting and pricing is done in application code.
 
+## Version 4 preview: one recommendation
+
+After a student enters their prior coursework, the page shows **one recommendation**: NWIOI's 99-hour Core Program or individual courses (à la carte). It gives one short reason, an estimated cost and one next step ("Apply to the program" or "Plan my courses with admissions").
+
+- **How it decides** (`decision` in `src/tracks.js`). Program cost = tuition + remaining Core Knowledge hours × $35. Individual cost = remaining hours × $35. Individual NWIOI courses don't include live skills classes, so the comparison adds any live skills hours still needed at the same $35/hour, as a stand-in for an outside provider. Ties go to the program. Live hours can't exceed the coursework entered. Supervision plays no part.
+- **When the inputs are too rough**, the card asks one follow-up at a time: "About how many of those hours were on Core Knowledge topics?", then, if it still matters, "Have you already completed 30 hours of live skills training classes?". "Not sure" or unsure-only coursework leads to an offer of a prior-coursework review. A "You told us … Change" line lets students revise their answers.
+- **Add NWIOI supervision** sits directly underneath. For the Educator it's a checkbox with the confirmed $2,250 package, and checking it shows the combined estimate (recommended coursework + supervision). Therapist and Counselor get an admissions inquiry. Completed supervision hours sit in a disclosure.
+- **See estimate details** (collapsed) holds the savings, the cost breakdown with the SAR question, live-class requirements, payment plans, individual courses, AASECT requirements and Detailed Review.
+
 ## Version 3 preview: "How much could my previous education save me?"
 
 The default page is built around one question: if a student enrolls in NWIOI's 99-hour program, how much time and money could their prior coursework save?

@@ -25,7 +25,7 @@ const freshAdditional = () => ({ nwioiCeus: null, outsideCost: null });
 const freshCollege = () => ({ answer: null, unit: null, amount: null });
 const freshCe = () => ({ answer: null, amount: null, approval: null, aasect: null, other: null, unsure: null });
 const freshPrior = () => ({ academicUnit: 'hours', academic: null, aasect: null, other: null, uncertain: null, unsure: false });
-const fresh = () => ({ path: null, mode: null, prior: freshPrior(), core: null, skills: null, liveCore: null, liveSkills: null, supInd: null, supGrp: null, includeSupervision: false, sar: null, docs: [], byTrack: {}, pendingTransfer: null, notice: null, additional: freshAdditional(), alaCarte: freshAla() });
+const fresh = () => ({ path: null, mode: null, prior: freshPrior(), core: null, skills: null, liveCore: null, liveSkills: null, supInd: null, supGrp: null, liveSkillsDone: null, coreFromFollowup: false, includeSupervision: false, sar: null, docs: [], byTrack: {}, pendingTransfer: null, notice: null, additional: freshAdditional(), alaCarte: freshAla() });
 let state = fresh();
 
 const deciding = () => state.path === 'deciding';
@@ -160,7 +160,7 @@ const numField = (id, attr, label, value, hint = '', step = '1') => `<div class=
 
 // Track-specific answers (skills, live skills, supervision) belong to one credential. Common answers
 // (prior coursework sources, Core Knowledge, SAR) carry across.
-const TRACK_KEYS = ['skills', 'liveSkills', 'supInd', 'supGrp'];
+const TRACK_KEYS = ['skills', 'liveSkills', 'liveSkillsDone', 'supInd', 'supGrp'];
 const trackName = (path) => config.paths.find((x) => x.path === path)?.pathName || path;
 function switchTrack(next) {
   const prev = state.path;
@@ -254,8 +254,12 @@ function priorQuestion(p) {
       <p class="small">AASECT counts college coursework and continuing education on sexuality topics. Other training, such as workshops without certifying-body credit, is reviewed case by case. Enter those hours here and we’ll review them with you. They aren’t counted until confirmed.</p>
       <div class="prior-rows">${row('prior-uncertain', 'Coursework you’re not sure about', num('prior-uncertain', 'uncertain'), 'Hours held for review.')}</div>
       <p class="small">${linkHtml({ url: ACADEMIC_URL }, 'AASECT degree requirements', 'small', 'academic-link')}</p>`, 'not-sure', 'expand not-sure')}
-    <div id="savings-inline" class="savings-inline" aria-live="polite" data-testid="savings-inline">${savingsSummary('')}</div>
-  </section>
+  </section>`;
+}
+
+function detailedReview(p) {
+  const b = p.benchmarks;
+  return `
   ${det('by-category', 'Detailed Review (optional): hours by category and live classes', `
     <p class="small">Refines your estimate. When you enter <strong>both</strong> category totals, we use them instead of the quick totals above, so nothing is counted twice. Live class hours are part of each total.</p>
     ${hoursQuestion('core', 'Core Knowledge hours', `Up to ${b.core} hours. The same for every credential.`, b.core, 'core knowledge')}
@@ -271,6 +275,44 @@ function priorQuestion(p) {
       <p class="small" id="doc-status" aria-live="polite"></p>
       ${docList()}
     </div>`, 'by-category', 'expand categories')}`;
+}
+
+// ---------------- one recommendation, directly below the coursework inputs
+function recBlock() {
+  if (!result) return '';
+  const d = result.decision || { status: 'needInput' };
+  const reviewLink = result.tracks.core.cta.link;
+  let body;
+  if (d.status === 'needInput') {
+    body = '<p class="muted" data-testid="rec-empty">Enter your prior coursework above, or choose “I don’t have prior coursework”, to see a recommendation.</p>';
+  } else if (d.status === 'followUp' && d.ask === 'core') {
+    body = `<form class="followup" data-followup-form="core" data-testid="followup">
+        <label for="followup-core"><strong>${esc(d.question)}</strong></label>
+        <span class="small muted" id="followup-core-hint">${esc(d.hint)}</span>
+        <div class="row"><input type="number" id="followup-core" min="0" max="${result.benchmarks.core}" step="1" inputmode="numeric" aria-describedby="followup-core-hint" value="${typeof state.core === 'number' ? state.core : state.followupDraft ?? ''}" placeholder="—">
+        <button type="submit" class="btn primary" data-testid="followup-submit">Show my recommendation</button></div>
+        <p class="small">Not sure? ${linkHtml(reviewLink, 'Have my prior coursework reviewed', 'small', 'review-cta')}</p>
+      </form>`;
+  } else if (d.status === 'followUp') {
+    body = `<fieldset class="followup" data-testid="followup"><legend><strong>${esc(d.question)}</strong></legend>
+        <span class="small muted">${esc(d.hint)}</span>
+        <div class="seg">${[['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']].map(([k, l]) => `<label><input type="radio" name="liveSkillsDone" id="lsd-${k}" value="${k}" ${state.liveSkillsDone === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      </fieldset>`;
+  } else if (d.status === 'review') {
+    body = `<p data-testid="rec-review">${esc(d.reason)} Admissions can review your coursework and recommend a path.</p><div class="cta">${linkHtml(reviewLink, 'Have my prior coursework reviewed', 'btn primary big', 'review-cta')}</div>`;
+  } else {
+    body = `<p class="rec-kicker">Our recommendation</p>
+      <h3 class="rec-title" data-testid="rec-title">${esc(d.title)}</h3>
+      <p class="rec-reason" data-testid="rec-reason">${esc(d.reason)}</p>
+      <p class="rec-cost"><span class="small muted">Estimated cost</span> <strong data-testid="rec-cost">${esc(d.costDisplay)}</strong>${d.sarNote ? ` <span class="small muted" data-testid="rec-sar">+ ${esc(d.sarNote)} if you need SAR</span>` : ''}</p>
+      <p class="small muted" data-testid="rec-cost-note">${esc(d.costNote)}</p>
+      <div class="cta">${linkHtml(d.next.link, d.next.label, 'btn primary big', 'next-step')}</div>`;
+    const told = [];
+    if (state.coreFromFollowup && typeof state.core === 'number') told.push(`${plural(state.core, 'Core Knowledge hour')}`);
+    if (state.liveSkillsDone) told.push({ yes: 'live skills classes completed', no: 'live skills classes not yet completed', unsure: 'not sure about live skills classes' }[state.liveSkillsDone]);
+    if (told.length) body += `<p class="small muted told" data-testid="rec-told">You told us: ${esc(told.join('; '))}. <button type="button" class="link" data-change-answers data-testid="change-answers">Change</button></p>`;
+  }
+  return `<section class="rec-card" id="rec" data-testid="recommendation" data-rec="${esc(d.recommended || d.status)}">${body}</section>`;
 }
 
 function docList() {
@@ -351,63 +393,63 @@ function resultBlock() {
     ${unresolved}
     ${(pr.liveIssues || []).map((i) => `<p class="small notice" data-testid="live-issue">${esc(i.message)}</p>`).join('')}`;
   const cw = result.tracks.alaCarte.coursework;
-  const individual = det('individual', 'Prefer individual courses instead?', `
+  const individual = det('individual', 'Individual courses', `
     ${cw.state === 'known' ? `<p class="small" data-testid="individual-estimate">Without the program, you’d still need about <strong>${plural(cw.remaining, 'hour')}</strong> (${cw.remainingCore} Core Knowledge, ${cw.remainingSkills} skills training)${cw.cost ? `, about ${esc(cw.cost.display)} at ${esc(cw.cost.rate)} per hour` : ''}, plus ${plural(lv.skills.priorGap ?? b.skillsLiveMin, 'live skills class hour')} from another provider${lv.individualLiveAvailable ? '' : ', since individual NWIOI courses don’t currently include live classes'}.</p>` : '<p class="small">Add hours by category in Detailed Review to see what you’d need through individual courses.</p>'}
     <p class="small"><button type="button" class="link" data-mode="ala" data-testid="ala-action">Build an individual-course estimate</button>${result.library ? ` · ${linkHtml(result.library, 'Browse NWIOI courses', 'small', 'library-link')}` : ' · Ask admissions which individual courses are currently available.'}</p>`, 'individual-more');
   const pay = core.paymentOptions?.length || result.scholarship ? det('pay-more', 'Payment plans and scholarships', paymentOptions() || equityBlock(), 'pay-more') : '';
   const reqs = det('reqs-more', `What AASECT requires for ${esc(result.pathName)}`, requirementsGuide(pathCfg()), 'reqs-more');
-  return `<section class="card result" id="result" data-testid="quick-result" aria-labelledby="result-h">
-    <h2 id="result-h" class="result-h" data-testid="result-h">Your estimate with NWIOI’s 99-hour program</h2>
+  return `<div class="result" id="result" data-testid="quick-result">
+    <h3 class="sub-h">With the 99-hour program</h3>
+    ${savingsSummary('')}
     ${counted}
     ${covers}
     ${table}
     ${live}
     <p class="small muted" data-testid="eligibility-note">${esc(ELIGIBILITY_NOTE)}</p>
-    <div class="cta result-ctas" data-testid="result-ctas">
-      ${linkHtml(core.enrollAction.link, core.enrollAction.label, 'btn primary big', 'enroll-cta')}
-      ${linkHtml(core.cta.link, 'Have my prior training reviewed', 'review-link', 'primary-cta')}
-    </div>
     <div class="secondary-disclosures">${pay}${individual}${reqs}</div>
     <p class="small muted" data-testid="price-note">${result.preview ? 'Preview: prices and terms are provisional until NWIOI confirms them. ' : ''}Taxes and processing fees, if any, aren’t included.</p>
-  </section>`;
+  </div>`;
 }
 
-// ---------------- optional NWIOI supervision (below the education estimate)
-function supervisionBlock(p) {
+// ---------------- Add NWIOI supervision (directly under the recommendation; never changes it)
+function supervisionBlock() {
   if (!result) return '';
-  const s = result.supervision;
+  const s = result.supervision, o = result.offering;
   const types = s.supervisorTypes.length ? s.supervisorTypes.join(' or an ') : 'AASECT-certified supervisor';
+  const toggle = o
+    ? `<label class="include-sup sup-toggle" data-testid="sup-toggle"><input type="checkbox" data-include-sup ${state.includeSupervision ? 'checked' : ''}> <span>Add NWIOI supervision <strong data-testid="offering-total">${esc(o.full.totalDisplay)}</strong></span></label>`
+    : `<p data-testid="supervision-note">NWIOI supervision for ${esc(result.pathName)} is priced with admissions. ${linkHtml(result.booking, 'Ask about NWIOI supervision', '', 'supervision-inquiry')}</p>`;
   return `<section class="card supervision-card" id="supervision" data-testid="r-supervision" aria-labelledby="sup-h">
-    <h2 id="sup-h" class="step-h">Optional: add NWIOI supervision</h2>
-    <p class="small" data-testid="sup-requirement">AASECT requires <strong>${s.required} supervision hours</strong> for this credential: at least ${s.individualMin} individual and up to ${s.groupMax} group. You can work with NWIOI or a qualified independent supervisor. Your education estimate above stays the same either way.</p>
-    <div class="grid2">
-      <div class="field"><label for="sup-ind">Individual supervision hours you’ve completed</label><input type="number" id="sup-ind" data-sup="supInd" min="0" step="1" inputmode="numeric" value="${state.supInd ?? ''}" placeholder="—"></div>
-      <div class="field"><label for="sup-grp">Group supervision hours you’ve completed</label><input type="number" id="sup-grp" data-sup="supGrp" min="0" step="1" inputmode="numeric" value="${state.supGrp ?? ''}" placeholder="—"></div>
-    </div>
-    <p class="small muted" data-testid="sup-types">With an ${esc(types)}.</p>
-    <div id="sup-dyn">${supDynamic()}</div>
+    <h2 id="sup-h" class="step-h">Add NWIOI supervision</h2>
+    ${toggle}
+    <div id="sup-pkg" aria-live="polite">${supPackage()}</div>
+    <p class="small muted" data-testid="sup-requirement">AASECT also requires <strong>${s.required} supervision hours</strong> (at least ${s.individualMin} individual, up to ${s.groupMax} group) with an ${esc(types)}. You can use NWIOI or a qualified independent supervisor; your coursework recommendation stays the same.</p>
+    ${det('sup-hours', 'Already completed some supervision?', `
+      <div class="grid2">
+        <div class="field"><label for="sup-ind">Individual hours completed</label><input type="number" id="sup-ind" data-sup="supInd" min="0" step="1" inputmode="numeric" value="${state.supInd ?? ''}" placeholder="—"></div>
+        <div class="field"><label for="sup-grp">Group hours completed</label><input type="number" id="sup-grp" data-sup="supGrp" min="0" step="1" inputmode="numeric" value="${state.supGrp ?? ''}" placeholder="—"></div>
+      </div>
+      <div id="sup-dyn">${supDynamic()}</div>`, 'sup-hours')}
   </section>`;
 }
+function supPackage() {
+  const o = result.offering, v = result.investment, d = result.decision;
+  if (!o || !state.includeSupervision) return '';
+  return `<div class="offer-card" data-testid="offering-full">
+      <p class="small">${o.full.individualHours} individual hours and ${o.full.groupHours} group hours in ${o.full.groupSessions} ${o.full.groupSessionHours}-hour sessions. Program payment discounts don’t apply to supervision.</p>
+      ${v.combined ? `<p class="combined" data-testid="combined"><span class="small muted">Combined estimate</span> <strong data-testid="combined-total">${moneyRange(v.combined.totalMinDisplay, v.combined.totalMaxDisplay)}</strong><br><span class="small muted" data-testid="combined-note">${esc(d.title)} (${esc(d.costDisplay)}) + NWIOI supervision (${esc(v.combined.supervisionDisplay)})${d.sarNote ? `, plus ${esc(d.sarNote)} if you need SAR` : ''}.</span></p>`
+        : '<p class="small" data-testid="combined-pending">Your combined estimate appears once we have a coursework recommendation.</p>'}
+    </div>`;
+}
 function supDynamic() {
-  const s = result.supervision, o = result.offering, v = result.investment;
+  const s = result.supervision;
   const known = s.enteredIndividual !== null || s.enteredGroup !== null;
   const table = known ? `<div class="table-wrap"><table class="req-table" data-testid="sup-table"><thead><tr><th scope="col">Supervision</th><th scope="col">Entered</th><th scope="col">Credited</th><th scope="col">Not credited</th></tr></thead><tbody>
       <tr><th scope="row">Individual</th><td>${s.enteredIndividual ?? 0}</td><td>${s.creditedIndividual ?? 0}</td><td>${s.excludedIndividual ? `${s.excludedIndividual} (beyond the ${s.required} required)` : '0'}</td></tr>
       <tr><th scope="row">Group</th><td>${s.enteredGroup ?? 0}</td><td>${s.creditedGroup ?? 0}</td><td>${s.groupNotCounted ? `${s.groupNotCounted} (over the ${s.groupMax}-hour group limit)` : '0'}</td></tr>
     </tbody></table></div>
     <p data-testid="sup-remaining"><strong>Still needed: ${plural(s.remaining, 'hour')}</strong>${s.remaining ? `: at least ${plural(s.remainingIndividual, 'individual hour')}${s.remainingGroupAllowed ? `, and up to ${plural(s.remainingGroupAllowed, 'hour')} that can be group` : ''}` : ''}.</p>` : '';
-  const pkg = o ? `<div class="offer-card" data-testid="offering-full">
-      <p class="offer-h"><strong>NWIOI ${esc(result.pathName)} supervision</strong> <span class="offer-price" data-testid="offering-total">${esc(o.full.totalDisplay)}</span></p>
-      <p class="small">${o.full.individualHours} individual hours and ${o.full.groupHours} group hours in ${o.full.groupSessions} ${o.full.groupSessionHours}-hour sessions. Individual and group hours aren’t interchangeable.</p>
-      <label class="small include-sup"><input type="checkbox" data-include-sup ${state.includeSupervision ? 'checked' : ''}> Add NWIOI supervision to my estimate</label>
-      <p class="small muted">If you need fewer hours, ask admissions about a partial plan. Program payment discounts don’t apply to supervision.</p>
-    </div>
-    ${v.combined ? `<p class="combined" data-testid="combined"><strong>Education + NWIOI supervision:</strong> <span data-testid="combined-total">${moneyRange(v.combined.totalMinDisplay, v.combined.totalMaxDisplay)}</span><br><span class="small muted">Your education estimate (${moneyRange(v.core.totalMinDisplay, v.core.totalMaxDisplay)}) plus ${esc(v.combined.supervisionDisplay)} for supervision.</span></p>` : ''}`
-    : `<p class="small" data-testid="supervision-note">${esc(s.note || '')} ${linkHtml(result.booking, 'Ask about NWIOI supervision packages', 'small', 'supervision-inquiry')}</p>`;
-  return `${table}
-    ${det('sup-conditions', 'What else AASECT checks', `<ul class="small" data-testid="sup-conditions">${s.conditions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, 'sup-conditions')}
-    ${pkg}
-  `;
+  return `${table}<ul class="small" data-testid="sup-conditions">${s.conditions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
 }
 
 function optionsSection() {
@@ -476,18 +518,19 @@ function flowSection() {
 let lastBarValue = null;
 let rowsVisible = true;
 function renderBar() {
-  const active = state.path && !deciding() && result && result.investment?.core;
+  const d = result?.decision;
+  const active = state.path && !deciding() && d?.status === 'recommend';
   $bar.classList.toggle('is-shown', Boolean(active) && !rowsVisible);
   $bar.setAttribute('aria-hidden', String(!(active && !rowsVisible)));
   if (!active) { $bar.innerHTML = ''; lastBarValue = null; return; }
-  const c = result.investment.core, ps = result.prior.programSavings;
-  const value = moneyRange(c.totalMinDisplay, c.totalMaxDisplay);
-  const sub = ps && ps.dollarsMax && ps.dollarsMax !== '$0' ? `Prior coursework could save ${ps.exact ? ps.dollarsMin : `up to ${ps.dollarsMax}`}` : 'Estimated total with NWIOI’s 99-hour program';
+  const combined = result.investment.combined;
+  const value = combined ? moneyRange(combined.totalMinDisplay, combined.totalMaxDisplay) : d.costDisplay;
+  const sub = combined ? `${d.title} + NWIOI supervision` : 'Estimated cost';
   const changed = lastBarValue !== null && lastBarValue !== value + sub;
   lastBarValue = value + sub;
   $bar.innerHTML = `<div class="wrap estimate-inner">
       <div class="estimate-text" aria-live="polite" aria-atomic="true">
-        <span class="estimate-label">Estimated total · <strong>${esc(result.pathName)}</strong></span>
+        <span class="estimate-label">Recommended · <strong>${esc(d.title)}</strong></span>
         <span class="estimate-value" data-testid="bar-price">${esc(value)}</span>
         <span class="estimate-sub" data-testid="bar-sub">${esc(sub)}</span>
       </div>
@@ -501,7 +544,7 @@ function renderBar() {
 let ticking = false;
 function updateBarVisibility() {
   ticking = false;
-  const rows = $main.querySelector('[data-testid="est-table"]');
+  const rows = $main.querySelector('#rec');
   let next = rowsVisible;
   if (!rows) next = true;
   else {
@@ -513,7 +556,7 @@ function updateBarVisibility() {
   if (next !== rowsVisible) { rowsVisible = next; renderBar(); }
 }
 function watchRows() {
-  const rows = $main.querySelector('[data-testid="est-table"]');
+  const rows = $main.querySelector('#rec');
   if (!rows) rowsVisible = true;
   else { const r = rows.getBoundingClientRect(); if (r.bottom < ($bar.offsetHeight || 90) + 20) rowsVisible = false; else if (r.top > ($bar.offsetHeight || 90)) rowsVisible = true; }
   renderBar();
@@ -546,16 +589,21 @@ function flashChanged(selector) {
 
 function renderResult() {
   withFocus(() => {
+    const rec = $main.querySelector('#rec-wrap');
+    // Keep the follow-up form steady while the student is typing in it.
+    if (rec && document.activeElement?.id !== 'followup-core') rec.innerHTML = recBlock();
     const q = $main.querySelector('#result-wrap');
     if (q) q.innerHTML = resultBlock();
     const sup = $main.querySelector('#supervision-wrap');
-    const dyn = $main.querySelector('#sup-dyn');
-    if (dyn && result) dyn.innerHTML = supDynamic();
-    else if (sup) sup.innerHTML = state.path && !deciding() ? supervisionBlock(pathCfg()) : '';
+    if (sup && !sup.firstElementChild) sup.innerHTML = state.path && !deciding() ? supervisionBlock() : '';
+    else {
+      const pkg = $main.querySelector('#sup-pkg');
+      if (pkg && result) pkg.innerHTML = supPackage();
+      const dyn = $main.querySelector('#sup-dyn');
+      if (dyn && result) dyn.innerHTML = supDynamic();
+    }
     const opts = $main.querySelector('#options');
     if (opts) opts.innerHTML = optionsSection();
-    const inl = $main.querySelector('#savings-inline');
-    if (inl) inl.innerHTML = savingsSummary('');
     for (const k of ['core', 'skills']) {
       const el = $main.querySelector(`[data-testid="live-issue-${k}"]`);
       if (el) el.textContent = result?.prior?.liveIssues?.find((x) => x.key === k)?.message || '';
@@ -564,16 +612,19 @@ function renderResult() {
     if (ac && result) ac.innerHTML = alaCourses();
     const ar = $main.querySelector('#ala-result');
     if (ar && result) ar.innerHTML = alaResult();
-    for (const sel of ['[data-testid="save-hours"]', '[data-testid="save-dollars"]', '[data-testid="est-total"]', '[data-testid="combined-total"]', '[data-testid="price-alaCarte"]']) flashChanged(sel);
+    for (const sel of ['[data-testid="rec-cost"]', '[data-testid="combined-total"]', '[data-testid="price-alaCarte"]']) flashChanged(sel);
   });
   watchRows();
 }
 
 function renderPrior() {
-  const q = $main.querySelector('#prior-q');
-  if (!q) return;
   const scrollY = window.scrollY;
-  withFocus(() => { q.innerHTML = priorQuestion(pathCfg()); });
+  withFocus(() => {
+    const q = $main.querySelector('#prior-q');
+    if (q) q.innerHTML = priorQuestion(pathCfg());
+    const d = $main.querySelector('#detailed-wrap');
+    if (d) d.innerHTML = detailedReview(pathCfg());
+  });
   window.scrollTo(0, scrollY);
 }
 
@@ -583,7 +634,7 @@ function render() {
   $main.innerHTML = `
   <section class="intro hero">
     <h1 data-testid="question">How much time and money could your previous education save you?</h1>
-    <p class="lede" data-testid="tagline">If you enroll in NWIOI’s 99-hour program, coursework you’ve already completed may cover part of what you’d otherwise still need for AASECT certification. Enter what you’ve done to see an estimate.</p>
+    <p class="lede" data-testid="tagline">Enter the coursework you’ve already completed. We’ll recommend NWIOI’s 99-hour program or individual courses, with an estimated cost and a next step.</p>
     ${config.preview ? '<p class="notice warn small">Preview: a review copy. Prices and wording may change before it goes live.</p>' : ''}
   </section>
   <section class="card start">
@@ -593,9 +644,10 @@ function render() {
   <div id="options">${optionsSection()}</div>
   ${p ? `<section class="card learned" aria-label="Your prior coursework">
     <div class="prior-q" id="prior-q">${priorQuestion(p)}</div>
+    <div id="rec-wrap" aria-live="polite">${recBlock()}</div>
   </section>
-  <div id="result-wrap" aria-live="polite">${resultBlock()}</div>
-  <div id="supervision-wrap">${supervisionBlock(p)}</div>` : ''}
+  <div id="supervision-wrap">${supervisionBlock()}</div>
+  <section class="card details-card">${det('est-details', 'See estimate details', `<div id="result-wrap">${resultBlock()}</div><div id="detailed-wrap">${detailedReview(p)}</div>`, 'est-details')}</section>` : ''}
   <div id="flow">${flowSection()}</div>
   ${state.path ? `<div class="cta bottom-reset">${startOverBtn('-bottom')}</div>` : ''}
   <p class="small muted footnote">NWIOI provides training. AASECT makes certification decisions.</p>`;
@@ -652,7 +704,7 @@ function requestEstimate(immediate = false) {
     try {
       const res = await fetch('/api/track-estimate', {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ path: state.path, prior: state.prior, core: state.core, skills: state.skills, liveCore: state.liveCore, liveSkills: state.liveSkills, supervisionIndividual: state.supInd, supervisionGroup: state.supGrp, includeSupervision: state.includeSupervision, sar: state.sar, additional: state.additional, alaCarte: state.alaCarte, tuitionOverride: TUITION_OVERRIDE }),
+        body: JSON.stringify({ path: state.path, prior: state.prior, core: state.core, skills: state.skills, liveCore: state.liveCore, liveSkills: state.liveSkills, supervisionIndividual: state.supInd, supervisionGroup: state.supGrp, includeSupervision: state.includeSupervision, liveSkillsDone: state.liveSkillsDone, sar: state.sar, additional: state.additional, alaCarte: state.alaCarte, tuitionOverride: TUITION_OVERRIDE }),
       });
       const body = await res.json();
       if (mine !== seq) return;
@@ -668,6 +720,7 @@ function requestEstimate(immediate = false) {
 }
 
 function setHours(key, value) {
+  if (key === 'core') state.coreFromFollowup = false;
   const max = maxFor(key);
   if (value === 'unsure' || value === null) state[key] = value;
   else state[key] = Math.max(0, Math.min(max, Math.round(Number(value))));
@@ -742,8 +795,7 @@ async function uploadDocument(file) {
     if (!res.ok) throw new Error(body.error || 'We couldn’t review this document.');
     state.docs = [...(state.docs || []), { fileName: body.fileName || file.name, documentType: body.documentType || '', entries: body.entries || [], added: {} }];
     save();
-    const q = $main.querySelector('#prior-q');
-    withFocus(() => { q.innerHTML = priorQuestion(pathCfg()); });
+    renderPrior();
     const st = $main.querySelector('#doc-status');
     if (st) st.textContent = `${file.name} reviewed. Choose what to add to your estimate.`;
   } catch (err) {
@@ -786,10 +838,9 @@ function addDocEntry(di, ei) {
   }
   state.prior.unsure = false;
   d.added = { ...(d.added || {}), [ei]: true };
-  const scrollY = window.scrollY;
-  const q = $main.querySelector('#prior-q');
-  q.innerHTML = priorQuestion(pathCfg());
-  window.scrollTo(0, scrollY);
+  renderPrior();
+  const sup = $main.querySelector('#supervision-wrap');
+  if (sup && result && e.kind === 'supervision') { openState['sup-hours'] = true; sup.innerHTML = supervisionBlock(); }
   requestEstimate(true);
 }
 
@@ -810,6 +861,9 @@ $main.addEventListener('change', (ev) => {
     renderPrior();
     $main.querySelector(`input[name="academicUnit"][value="${t.value}"]`)?.focus();
     requestEstimate(true);
+  } else if (t.name === 'liveSkillsDone') {
+    state.liveSkillsDone = t.value;
+    requestEstimate(true);
   } else if (t.name === 'sar') {
     state.sar = t.value;
     state.alaCarte.sar = null;
@@ -824,6 +878,22 @@ $main.addEventListener('change', (ev) => {
   else if (t.dataset.ala === 'sar') { state.alaCarte.sar = t.checked; requestEstimate(true); }
 });
 
+$main.addEventListener('submit', (ev) => {
+  const f = ev.target.closest('[data-followup-form]');
+  if (!f) return;
+  ev.preventDefault();
+  const v = f.querySelector('#followup-core').value;
+  if (v === '') { f.querySelector('#followup-core').focus(); return; }
+  state.core = Math.max(0, Math.min(maxFor('core'), Math.round(Number(v))));
+  state.coreFromFollowup = true;
+  document.activeElement?.blur();
+  const wrap = $main.querySelector('#rec-wrap');
+  wrap.setAttribute('tabindex', '-1');
+  wrap.focus({ preventScroll: true });
+  renderPrior();
+  requestEstimate(true);
+});
+
 $main.addEventListener('toggle', (ev) => {
   if (ev.target.matches?.('details')) openState[ev.target.id] = ev.target.open;
 }, true);
@@ -834,8 +904,16 @@ $main.addEventListener('click', (ev) => {
   if ('startOver' in t.dataset) startOver();
   else if ('mode' in t.dataset) openMode(t.dataset.mode);
   else if ('openCategories' in t.dataset) {
+    const ed = $main.querySelector('#est-details');
+    if (ed) { ed.open = true; openState['est-details'] = true; }
     const d = $main.querySelector('#by-category');
     if (d) { d.open = true; openState['by-category'] = true; d.scrollIntoView({ block: 'start' }); (d.querySelector('#core-num') || d.querySelector('input[type=number]'))?.focus({ preventScroll: true }); }
+  } else if ('changeAnswers' in t.dataset) {
+    state.liveSkillsDone = null;
+    if (state.coreFromFollowup) { state.followupDraft = state.core; state.core = null; state.coreFromFollowup = false; }
+    renderPrior();
+    requestEstimate(true);
+    setTimeout(() => $main.querySelector('#followup-core, #rec input')?.focus(), 400);
   } else if ('priorNone' in t.dataset) {
     const had = ['academic', 'aasect', 'other', 'uncertain'].some((k) => state.prior[k] > 0);
     state.prior = { ...freshPrior(), academicUnit: state.prior.academicUnit, academic: 0, aasect: 0, other: 0, uncertain: 0 };

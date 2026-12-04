@@ -179,6 +179,11 @@ export function afterCore(b, core, ck, sk, tot) {
     return { ...out, basis: 'categories', min: c1.best + c2.best, max: c1.worst + c2.worst,
       minCore: c1.best, maxCore: c1.worst, minSkills: c2.best, maxSkills: c2.worst, upTo: (c1.worst - c1.best) + (c2.worst - c2.best) };
   }
+  // The program covers all skills training, so Core Knowledge hours alone give an exact figure.
+  if (m && ck.state === 'hours' && b.skills - m.skills <= 0) {
+    const c1 = cat(b.core, m.core, ck.hours);
+    return { ...out, basis: 'categories', min: c1.best, max: c1.worst, minCore: c1.best, maxCore: c1.worst, minSkills: 0, maxSkills: 0, upTo: 0 };
+  }
   const prior = ck.state === 'hours' && sk.state === 'hours' ? ck.hours + sk.hours
     : Math.max(tot.state === 'hours' ? tot.hours : 0, (ck.state === 'hours' ? ck.hours : 0) + (sk.state === 'hours' ? sk.hours : 0));
   if (prior > 0) {
@@ -612,15 +617,75 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   const includeSupervision = input.includeSupervision === true && Boolean(offering);
   const supervisionCost = includeSupervision ? offering.full.total : 0;
 
+  // ---- One recommendation: the 99-hour program or individual courses. Coursework only; supervision
+  // plays no part. Individual NWIOI courses don't include live skills classes, so the comparison adds
+  // the live skills hours still needed at the same planning rate as a stand-in for an outside provider.
+  // When the answer depends on details we don't have, ask one follow-up (Core Knowledge hours first,
+  // then live skills classes) or offer a review.
+  const decision = (() => {
+    const pendingOnly = (sources?.ce?.pending || 0) > 0 && tot.state !== 'hours' && ck.state !== 'hours';
+    if (!cVisible || rateNum === null) return { status: 'review', reason: 'Admissions can compare the program and individual courses for you.' };
+    const T = ck.state === 'hours' && sk.state === 'hours' ? ck.hours + sk.hours : tot.state === 'hours' ? tot.hours : ck.state === 'hours' ? ck.hours + (sk.state === 'hours' ? sk.hours : 0) : null;
+    if (T === null) return pendingOnly || tot.state === 'unsure' ? { status: 'review', reason: 'We need to know which of your coursework counts before we can recommend a path.' } : { status: 'needInput' };
+    const r = rateNum, gapCore = b.core - (c.curriculumMapping?.core ?? 39);
+    const kRange = ck.state === 'hours' ? [ck.hours, ck.hours] : [Math.max(0, T - b.skills), Math.min(b.core, T)];
+    const skillsAt = (K) => (sk.state === 'hours' ? sk.hours : Math.min(b.skills, Math.max(0, T - K)));
+    const indHours = (K) => Math.max(0, b.core - K) + Math.max(0, b.skills - skillsAt(K));
+    const coreCost = (K) => c.tuition + r * Math.max(0, gapCore - K);
+    const progLive = liveSkillsCore ?? 0, need = b.skillsLiveMin;
+    let liveRange;
+    const done = input.liveSkillsDone;
+    if (liveIn.skills.state === 'hours') liveRange = [Math.max(0, need - liveIn.skills.hours), Math.max(0, need - liveIn.skills.hours)];
+    else if (done === 'yes') liveRange = [0, 0];
+    else if (done === 'no') liveRange = [need, need];
+    else {
+      // Live classes are part of the coursework entered, so they can't exceed it.
+      const maxDone = sk.state === 'hours' ? sk.hours : Math.min(T, b.skills);
+      liveRange = [Math.max(0, need - maxDone), need];
+    }
+    const pick = (K, L) => (coreCost(K) <= indHours(K) * r + L * r ? 'core' : 'alaCarte');
+    const ks = [...new Set(kRange)], ls = [...new Set(liveRange)];
+    const at = (K, L) => pick(K, L);
+    const all = new Set(ks.flatMap((K) => ls.map((L) => at(K, L))));
+    if (all.size > 1) {
+      const kMatters = ls.some((L) => new Set(ks.map((K) => at(K, L))).size > 1);
+      if (kMatters) return { status: 'followUp', ask: 'core', question: 'About how many of those hours were on Core Knowledge topics?', hint: `Core Knowledge covers human sexuality topics such as anatomy, development, relationships and sexual health. Up to ${b.core} hours.` };
+      if (done !== 'unsure') return { status: 'followUp', ask: 'liveSkills', question: `Have you already completed ${need} hours of live skills training classes?`, hint: 'Live means in person or live online, not self-paced.' };
+      return { status: 'review', reason: 'Whether your live skills classes count decides which path costs less.' };
+    }
+    const rec = [...all][0];
+    const K0 = kRange[0], K1 = kRange[1], L = liveRange[1];
+    const sarAdd = sarCost;
+    const sarNote = sarInfo.status === 'optional' || sarInfo.status === 'unanswered' ? sarInfo.display : null;
+    if (rec === 'core') {
+      const lo = coreCost(K1) + sarAdd, hi = coreCost(K0) + sarAdd;
+      const reason = progLive && L > 0
+        ? `It includes the ${plural(Math.min(progLive, L), 'live skills class hour')} you still need${wk ? ` (${wk.count} ${wk.cadence} ${wk.hours}-hour workshops)` : ''}, which individual NWIOI courses don’t currently offer.`
+        : `It covers 99 of the hours you still need for less than buying them as individual courses.`;
+      return { status: 'recommend', recommended: 'core', title: `NWIOI’s 99-hour ${coreName}`, reason,
+        costMin: lo, costMax: hi, costDisplay: lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`, sarNote, costNote: (gapCore - K1 > 0 || K0 !== K1) ? `Program tuition ${money(c.tuition)} plus remaining Core Knowledge coursework at ${money(r)} per hour.` : `Program tuition.`,
+        next: { label: 'Apply to the program', link: core.enrollAction.link } };
+    }
+    const hrs = indHours(K0), cost = hrs * r + sarAdd;
+    const liveLeft = L;
+    const reason = hrs === 0
+      ? `Your prior coursework may already cover the education hours${liveLeft ? `; you’d still need ${plural(liveLeft, 'live skills class hour')}, which you can take with another provider instead of the full program` : ''}.`
+      : `About ${plural(hrs, 'hour')} of individual courses cost less than the 99-hour program (${money(coreCost(K0) + sarAdd)})${liveLeft ? ', even allowing for live skills classes elsewhere' : ''}.`;
+    return { status: 'recommend', recommended: 'alaCarte', title: 'Individual courses (à la carte)', reason,
+      costMin: cost, costMax: cost, costDisplay: hrs === 0 ? '$0 in NWIOI courses' : money(cost), sarNote,
+      costNote: liveLeft ? `${hrs ? `${plural(hrs, 'course hour')} at ${money(r)} per hour. ` : ''}Not included: ${plural(liveLeft, 'live skills class hour')} from another provider${liveRange[0] !== liveRange[1] ? ', if you haven’t completed them' : ''}.` : hrs ? `${plural(hrs, 'course hour')} at ${money(r)} per hour.` : 'Admissions can confirm whether your coursework covers every requirement.',
+      liveOutside: liveLeft, next: { label: 'Plan my courses with admissions', link: booking } };
+  })();
+
   const recTotalMin = recommended === 'alaCarte' && alaPath ? alaPath.total : recommended === 'none' ? sarCost : corePath ? corePath.totalMin : null;
   const recTotalMax = recommended === 'alaCarte' && alaPath ? alaPath.total : recommended === 'none' ? sarCost : corePath ? corePath.totalMax : null;
   const investment = {
     title: 'Estimated Educational Investment',
     excludes: 'Education only. Supervision, AASECT application and certification fees, and other external expenses aren’t included.',
     core: corePath, alaCarte: alaPath, recommended, sar: sarInfo,
-    combined: includeSupervision && recTotalMin !== null
-      ? { supervision: supervisionCost, supervisionDisplay: money(supervisionCost), totalMin: recTotalMin + supervisionCost, totalMax: recTotalMax + supervisionCost,
-        totalMinDisplay: money(recTotalMin + supervisionCost), totalMaxDisplay: money(recTotalMax + supervisionCost), basis: recommended === 'alaCarte' ? 'alaCarte' : recommended === 'none' ? 'none' : 'core' }
+    combined: includeSupervision && decision.status === 'recommend'
+      ? { supervision: supervisionCost, supervisionDisplay: money(supervisionCost), totalMin: decision.costMin + supervisionCost, totalMax: decision.costMax + supervisionCost,
+        totalMinDisplay: money(decision.costMin + supervisionCost), totalMaxDisplay: money(decision.costMax + supervisionCost), basis: decision.recommended }
       : null,
   };
 
@@ -645,6 +710,6 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
     tracks: { core, alaCarte }, prior, savings: null, investment, live, supervision, offering, overlap, overlapRange, philosophy: catalog.philosophy || null,
     examples: { core: catalog.coreKnowledgeExample, skills: tiers.skillsExample },
     scholarship, booking, calendar: usableLink(links.calendar, preview) || booking, library, contact: usableLink(links.contact, preview),
-    trackInfo: tiers.trackInfo || null, supervisionInquiry: Boolean(tiers.supervisionInquiry),
+    trackInfo: tiers.trackInfo || null, supervisionInquiry: Boolean(tiers.supervisionInquiry), decision,
   };
 }
