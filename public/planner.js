@@ -217,7 +217,7 @@ function update() {
       </div>
     </div>
     <p class="small" data-testid="difference">${diff === 0 ? 'Both routes cost the same.' : `Difference: <strong>${money(Math.abs(diff))}</strong> ${diff > 0 ? 'more with the Core' : 'less with the Core'}.`}</p>
-    ${prov ? `<p class="small muted" data-testid="provisional">À la carte is provisional: ${esc(e.individual.provisionalReasons.join('; '))}.</p>` : ''}` : '';
+    ${prov ? `<p class="small muted" data-testid="provisional">À la carte price is provisional. ${esc(e.individual.provisionalReasons.join(' '))}</p>` : ''}` : '';
   const reviewBox = e.review.length ? `<div class="review-box" data-testid="review"><p class="small"><strong>For review</strong> (AASECT decides):</p><ul class="small">${e.review.map((x) => `<li data-review="${x.key}">${esc(x.text)}</li>`).join('')}</ul></div>` : '';
   $app.querySelector('#edu-results').innerHTML = `
     <div class="edu-progress">
@@ -259,7 +259,7 @@ function update() {
         <tr class="save"><th scope="row">Savings vs. all individual (${money(s.allIndividual)})</th><td data-testid="sup-savings">${money(s.savings)}</td></tr>
       </tbody></table>
       <p class="small muted" data-testid="sup-explain">${s.remaining === 0 ? 'Your completed hours may already meet the supervision requirement.' : s.usingArrangement ? 'Using NWIOI’s Sexuality Educator arrangement.' : s.groupCheaper ? `Group hours are used where AASECT allows because they cost less${s.sessions ? `, counting whole sessions (${s.sessions} × ${money(s.sessionRate)})${s.extraSessionHours ? ` including ${h(s.extraSessionHours)} you’d pay for but not need` : ''}` : ` per hour (${money(s.groupHourly)})`}.` : s.remainingIndividual > s.mustBeIndividual ? 'Individual hours cost the same or less than group at these rates (counting whole group sessions), so we recommend individual hours.' : 'The remaining hours must be individual supervision.'}${s.monthsAtMax ? ` At ${sp.maxPerMonth} hours a month, the remaining hours take at least ${s.monthsAtMax} months; the overall ${s.minMonths}-month minimum still applies.` : ` AASECT requires at least ${s.minMonths} months of supervision in total.`}${s.exceptionApplied ? ' The experience exception needs an endorsement of clinical skill history and confirmation with AASECT.' : ''}</p>
-      ${s.exceptionPrimaryUnconfirmed ? `<p class="small note" data-testid="exception-primary">To confirm with AASECT: how the ${p.supervision.primaryMin} primary-supervisor hours apply under the experience exception. We’ve assumed ${s.primaryMin}.</p>` : ''}`;
+      ${s.exceptionPrimaryUnconfirmed ? `<p class="small note" data-testid="exception-primary"><strong>For review:</strong> AASECT doesn’t say whether primary-supervisor hours are required under the experience exception (the standard requirement is ${s.exceptionPrimaryReference} individual hours with your primary supervisor). They aren’t included in this estimate until AASECT confirms. The exception’s other rules (25 hours, at least half individual, ${s.minMonths} months) are included.</p>` : ''}`;
     const ar = $app.querySelector('#arrangement');
     if (ar) {
       const a = cfg.supervision.educatorArrangement;

@@ -523,7 +523,7 @@ test('planner: both routes side by side with the real difference; easy-button Co
     assert.deepEqual([await val(page, 'cost-core'), await val(page, 'cost-alacarte')], ['$6,255', '$5,670'], k);
     assert.match(sq(await val(page, 'difference')), /Difference: \$585 more with the Core/);
     assert.match(await val(page, 'rec-detail'), /structured “easy button”.*\$585 more than à la carte/);
-    assert.match(await val(page, 'provisional'), /À la carte is provisional/);
+    assert.match(await val(page, 'provisional'), /À la carte price is provisional\..*Live à la carte course availability is unconfirmed\./);
     assert.match(await txt(page, '[data-testid="route-alacarte"]'), /Provisional/);
   }
   await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15); await setNum(page, 'skills', 60); await setNum(page, 'skillsLive', 30);
@@ -583,7 +583,10 @@ test('planner: Therapist exception flags the primary-supervisor allocation; SAR 
   await pick(page, 'sex_therapist');
   await page.check('[data-include-sup]');
   await page.check('[data-sup-flag="exception"]');
-  assert.match(await val(page, 'exception-primary'), /To confirm with AASECT: how the 20 primary-supervisor hours apply under the experience exception\. We’ve assumed 12\.5/);
+  assert.match(sq(await val(page, 'exception-primary')), /For review: AASECT doesn’t say whether primary-supervisor hours are required under the experience exception.*aren’t included in this estimate/);
+  assert.equal(await page.locator('#supPrim').count(), 0, 'no primary slider under the exception');
+  assert.equal(await page.locator('[data-testid="sup-prim"]').count(), 0);
+  assert.deepEqual([await val(page, 'sup-ind'), await val(page, 'sup-grp'), await val(page, 'sup-total')], ['12.5', '12.5', '$3,125']);
   const before = await val(page, 'sup-total');
   await page.check('[data-sar-done]');
   assert.equal(await val(page, 'sup-total'), before, 'SAR doesn’t change supervision');

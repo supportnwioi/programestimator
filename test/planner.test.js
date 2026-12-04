@@ -28,7 +28,7 @@ test('pathway requirements come from the verified AASECT rulesets and differ by 
   assert.deepEqual([e.total, e.individualMin, e.groupMax, e.primaryMin, e.minMonths, e.maxPerMonth], [25, 5, 20, 5, 9, null]);
   assert.deepEqual([c.total, c.individualMin, c.groupMax, c.primaryMin, c.minMonths, c.maxPerMonth], [30, 15, 15, null, 12, 6]);
   assert.deepEqual([t.total, t.individualMin, t.groupMax, t.primaryMin, t.minMonths, t.maxPerMonth], [50, 25, 25, 20, 18, 6]);
-  assert.deepEqual([t.exception.total, t.exception.individualMin, t.exception.groupMax], [25, 12.5, 12.5]);
+  assert.deepEqual([t.exception.total, t.exception.individualMin, t.exception.groupMax, t.exception.primaryMin, t.exception.primaryReview], [25, 12.5, 12.5, null, 20]);
   assert.equal(e.exception, null); assert.equal(c.exception, null);
   assert.equal(c.supervisorTypes.length, 2, 'Counselors may use either supervisor type');
   for (const p of cfg.paths) {
@@ -97,7 +97,7 @@ test('both routes priced side by side: Core + remaining vs à la carte, with the
     const e = education(P(k), cfg.pricing, {});
     assert.deepEqual([e.core.cost, e.individual.cost, e.difference], [6255, 5670, 585], `${k}: no prior coursework`);
     assert.equal(e.individual.provisional, true, 'à la carte courses and prices are unconfirmed');
-    assert.equal(e.individual.provisionalReasons.length, 2);
+    assert.deepEqual(e.individual.provisionalReasons, ['The individual courses you’d need and their prices aren’t confirmed yet.', 'Live à la carte course availability is unconfirmed.']);
   }
   const mid = education(P('sexuality_counselor'), cfg.pricing, { core: 60, coreLive: 15 });
   assert.deepEqual([mid.core.after, mid.core.cost, mid.individual.cost, mid.difference], [0, 4327.2, 3402, 925.2]);
@@ -153,7 +153,7 @@ test('supervision: individual cheaper than group, per-session rates, the experie
   const sess = supervision(P('sexuality_educator'), { individualRate: 175, groupRate: 150, groupMode: 'session', sessionHours: 2, group: 3 });
   assert.deepEqual([sess.remainingGroup, sess.sessions, sess.groupCost, sess.extraSessionHours, sess.total], [17, 9, 1350, 1, 875 + 1350]);
   const ex = supervision(P('sex_therapist'), { ...rates, exception: true });
-  assert.deepEqual([ex.exceptionApplied, ex.required, ex.remainingIndividual, ex.remainingGroup], [true, 25, 12.5, 12.5]);
+  assert.deepEqual([ex.exceptionApplied, ex.required, ex.remainingIndividual, ex.remainingGroup, ex.remainingPrimary], [true, 25, 12.5, 12.5, 0]);
   assert.equal(supervision(P('sexuality_counselor'), { ...rates, exception: true }).exceptionApplied, false, 'no exception for Counselors');
   assert.equal(supervision(P('sex_therapist'), rates).monthsAtMax, 9, '50 hours at 6 a month');
 });
@@ -223,8 +223,11 @@ test('supervision: per-session optimizer picks the cheapest whole-session count'
   }
 });
 
-test('Therapist experience exception flags the primary-supervisor allocation for confirmation', () => {
+test('Therapist experience exception: unconfirmed primary-supervisor hours excluded from the estimate and flagged', () => {
   const ex = supervision(P('sex_therapist'), { individualRate: 175, groupRate: 75, exception: true });
-  assert.deepEqual([ex.exceptionPrimaryUnconfirmed, ex.primaryMin], [true, 12.5]);
+  assert.deepEqual([ex.exceptionPrimaryUnconfirmed, ex.exceptionPrimaryReference, ex.primaryMin, ex.remainingPrimary], [true, 20, 0, 0]);
+  assert.deepEqual([ex.required, ex.individualMin, ex.groupMax, ex.remainingIndividual, ex.remainingGroup, ex.total], [25, 12.5, 12.5, 12.5, 12.5, 12.5 * 175 + 12.5 * 75], 'other exception rules still apply');
+  const done = supervision(P('sex_therapist'), { individualRate: 175, groupRate: 75, exception: true, individual: 12.5, group: 12.5 });
+  assert.deepEqual([done.remaining, done.total], [0, 0], 'no extra primary hours added to the cost');
   assert.equal(supervision(P('sex_therapist'), { individualRate: 175, groupRate: 75 }).exceptionPrimaryUnconfirmed, false);
 });

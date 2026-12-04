@@ -45,8 +45,9 @@ export function pathConfig(r) {
         : [r.terms.supervisorTitle],
       exception: alt ? {
         label: alt.label, note: alt.note, total: alt.totalHours, individualMin: alt.individualMin, groupMax: alt.groupMax,
-        // AASECT doesn't say how the 20 primary-supervisor hours apply under the exception; capped at the individual minimum and flagged for review.
-        primaryMin: primaryMin ? Math.min(primaryMin, alt.individualMin) : null, minMonths: sup.minMonths,
+        // AASECT doesn't say whether primary-supervisor hours are required under the exception, so none are
+        // included in the estimate; the requirement is flagged for review (standard requirement shown for reference).
+        primaryMin: null, primaryReview: primaryMin || null, minMonths: sup.minMonths,
       } : null,
     },
     sar: { hours: sarR.hours },

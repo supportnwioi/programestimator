@@ -87,8 +87,8 @@ export function education(path, pricing, input = {}) {
   // À la carte is provisional while NWIOI hasn't confirmed which individual courses (and live courses) are offered.
   const ac = pricing.alaCarte || {};
   const provisionalReasons = [];
-  if (remaining > 0 && !ac.coursesConfirmed) provisionalReasons.push('the individual courses you’d need and their prices aren’t confirmed yet');
-  if (remCoreLive + remSkillsLive > 0 && !ac.liveCoursesAvailable) provisionalReasons.push('NWIOI doesn’t currently offer live hours as individual courses, so they may come from another provider');
+  if (remaining > 0 && !ac.coursesConfirmed) provisionalReasons.push('The individual courses you’d need and their prices aren’t confirmed yet.');
+  if (remCoreLive + remSkillsLive > 0 && !ac.liveCoursesAvailable) provisionalReasons.push('Live à la carte course availability is unconfirmed.');
 
   return {
     entered: { core: enteredCore, skills: enteredSkills, coreLive: rawCoreLive, skillsLive: rawSkillsLive },
@@ -170,7 +170,7 @@ export function supervision(path, input = {}) {
 
   return {
     required: R.total, individualMin: R.individualMin, groupMax: R.groupMax, primaryMin, minMonths: R.minMonths ?? base.minMonths, maxPerMonth: base.maxPerMonth ?? null,
-    exceptionApplied: useException, exceptionPrimaryUnconfirmed: useException && primaryMin > 0,
+    exceptionApplied: useException, exceptionPrimaryUnconfirmed: Boolean(useException && R.primaryReview), exceptionPrimaryReference: useException ? R.primaryReview ?? null : null,
     completed: { individual: I0, group: G0, groupCounted, groupExcess, primary: P0 },
     remaining, remainingIndividual: usingArrangement ? arr.individualHours : i, remainingGroup: usingArrangement ? arr.groupHours : round2(g),
     remainingPrimary: remPrimary,

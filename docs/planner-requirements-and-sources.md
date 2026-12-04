@@ -41,7 +41,7 @@ Credit rules, the same for all three pathways:
 - Whether a particular course counts, and how much of it, is decided by AASECT reviewers.
 - Supervision counts only under a signed supervision contract, with monthly caps and minimum durations. Supervisor eligibility, the number of supervisors (up to 3 for Educators) and group size and length rules are also not checked.
 - Up to 5 extra supervision hours may count toward skills training instead. The planner doesn't apply this.
-- Therapist 10-year exception: AASECT doesn't say how the 20 primary-supervisor hours apply under the reduced 25-hour requirement. The planner caps primary hours at the 12.5 individual minimum and flags the exception for confirmation.
+- Therapist 10-year exception: AASECT doesn't say whether primary-supervisor hours are required under the reduced 25-hour requirement. The planner leaves them **out of the cost estimate** and flags the question for review. It keeps the exception's other rules: 25 hours, at least 12.5 individual, at most 12.5 group, 18 months.
 - Degree, license, experience and membership prerequisites are outside the planner.
 - The Therapist SAR is 14 hours on the requirements page; an older AASECT page says 10. The planner uses 14.
 
@@ -54,12 +54,12 @@ Credit rules, the same for all three pathways:
   - **Core:** $4,327.20 plus any hours still needed after it, at $37.80.
   - **À la carte:** the remaining hours at $37.80.
   - The planner shows the actual difference. With no prior coursework that's $6,255 vs $5,670, a $585 difference.
-- À la carte is labeled **provisional** while `pricing.alaCarte.coursesConfirmed` is false, and whenever live hours are needed that NWIOI doesn't sell individually (`liveCoursesAvailable`: false).
+- The à la carte price is labeled **provisional** while `pricing.alaCarte.coursesConfirmed` is false. When live hours are still needed and `liveCoursesAvailable` is false, the page also says: "Live à la carte course availability is unconfirmed."
 - One recommendation. The Core (described as the structured "easy button") is recommended when at least **75 of its 99 CEUs** would fill requirements the student still has; otherwise à la carte is. With no gaps, the planner says so and recommends no purchase.
 - Savings from previous education = potentially eligible hours × $37.80, labeled as the estimated replacement value.
 - Supervision: the default rates ($175 individual, $75 group per hour) are planning assumptions the student can edit. The optimizer always keeps individual and primary-supervisor minimums and the group cap.
   - With per-session group pricing, it compares whole sessions, which are paid in full including any extra hours, against individual hours, and picks the cheapest number of sessions. For example, with 1 flexible hour left, a $150 individual hour beats a $200 two-hour session.
   - Savings are compared with doing all remaining supervision individually.
-  - Under the Therapist experience exception, the planner shows that the primary-supervisor allocation (assumed 12.5 hours) needs confirmation with AASECT.
+  - Under the Therapist experience exception, primary-supervisor hours are excluded from the estimate and flagged for review until AASECT confirms whether they're required.
 - Sexuality Educator arrangement: 5 individual + 20 group hours (ten 2-hour sessions), $2,250. It's offered as a full arrangement only when the student has no completed supervision.
 - SAR: $650 default planning budget, editable; $0 when completed.
