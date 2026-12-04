@@ -42,10 +42,10 @@ const compute = () => plan(P(), cfg, engineInput());
 
 // ---------------------------------------------------------------- building blocks
 const det = (id, summary, body, cls = '') => `<details class="explain ${cls}" id="${id}" ${state.open[id] ? 'open' : ''}><summary>${summary}</summary><div class="explain-body">${body}</div></details>`;
-function slider(id, key, label, max, value, hint = '', step = 1) {
+function slider(id, key, label, max, value, hint = '', step = 1, suffix = `of ${max}`) {
   return `<div class="slider" data-slider="${key}">
     <div class="slider-head"><label for="${id}">${label}</label>
-      <span class="slider-val"><input type="number" class="slider-num" id="${id}-num" data-key="${key}" min="0" max="${max}" step="${step}" inputmode="decimal" value="${value}" aria-label="${esc(label)} (hours)"> <span class="muted small">of ${max}</span></span></div>
+      <span class="slider-val"><input type="number" class="slider-num" id="${id}-num" data-key="${key}" min="0" max="${max}" step="${step}" inputmode="decimal" value="${value}" aria-label="${esc(label.replace(/<[^>]+>/g, ''))} (hours)"> <span class="muted small">${suffix}</span></span></div>
     <input type="range" id="${id}" data-key="${key}" min="0" max="${max}" step="${step}" value="${value}">
     ${hint ? `<p class="small muted slider-hint">${hint}</p>` : ''}
   </div>`;
@@ -92,9 +92,9 @@ function educationSection(p) {
     <p class="small muted">Slide to the hours you’ve already completed that may count. Rough numbers are fine.</p>
     <div id="edu-sliders" class="${simple ? '' : 'is-derived'}">
       ${slider('core', 'core', 'Core Knowledge Areas (CKA)', p.core.total, e.core, simple ? '' : 'Calculated from your detailed entry below.')}
-      ${slider('coreLive', 'coreLive', 'Of those, live hours', p.core.total, e.coreLive, `${p.core.live} live hours required · in person or live online`, 1)}
+      ${slider('coreLive', 'coreLive', 'Of those, live hours', p.core.total, e.coreLive, 'In person or live online.', 1, `${p.core.live} needed`)}
       ${slider('skills', 'skills', esc(p.skills.label), p.skills.total, e.skills, simple ? '' : 'Calculated from your detailed entry below.')}
-      ${slider('skillsLive', 'skillsLive', 'Of those, live hours', p.skills.total, e.skillsLive, `${p.skills.live} live hours required · in person or live online`, 1)}
+      ${slider('skillsLive', 'skillsLive', 'Of those, live hours', p.skills.total, e.skillsLive, 'In person or live online.', 1, `${p.skills.live} needed`)}
     </div>
     ${det('detail', 'Enter by source instead (optional)', detailEntry(p), 'detail')}
     <div id="edu-results"></div>
