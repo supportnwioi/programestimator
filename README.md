@@ -53,6 +53,37 @@ node --test test/e2e.test.js    # full browser flow for all three paths (Playwri
 
 AI is used only to summarize documents, extract course details and **explicitly stated** hours, and suggest areas. If the model returns hours that the document doesn't state, they are discarded and the student gets a follow-up question. All counting and pricing is done in application code.
 
+## Version 2 preview (estimator-v2 branch)
+
+- **Philosophy first:** “Your education should count.” Students get credit for qualifying education they've already completed and paid for, add only what they need through Individual CE Courses, and choose NWIOI or independent supervision. This is repeated in the results.
+- **Two levels:**
+  - **Quick Estimate:** academic coursework (class hours or semester credits), AASECT-approved CE, CE from another certifying body and other education with uncertain approval, all entered together, plus SAR.
+  - **Detailed Review (collapsed):** category hours, live hours, and transcript and certificate upload. It uses `/api/documents`, and detected items can be added with one click, without double counting.
+- **Credit rules (verified against AASECT's text):**
+  - Academic coursework counts 1 clock hour = 1 AASECT CE hour (3 semester credits = 45 hours).
+  - AASECT-sponsored or approved CE counts 1:1.
+  - CE from other *certifying bodies* (APA, NCHEC, ACCME…) counts at half value.
+  - Anything else is held for review, never assumed.
+- **Start Over** clears inputs, document references, recommendations, pathways, optional purchases, payment views and the saved session.
+- **Sexuality Educator Core Education Program:** $3,915 provisional (`config/tracks.json`, or preview-only `?educatorTuition=NNNN`).
+  - Nine months; 39 asynchronous Core Knowledge hours; 30 asynchronous and 30 live Educator Skills hours in six monthly five-hour workshops.
+  - SAR is $650 separately, and supervision is separate.
+  - Internal live-instruction cost ($150 per instructor hour, $4,500 per cohort) stays server-side.
+- **Recommendations never use supervision.** They use remaining category requirements, live-hour needs and availability (`alaCarte.liveSkillsAvailable`), and relative cost, with Core compared at its pay-in-full price. Possible outcomes: Core Education Program, Individual CE Courses, “No additional education needed”, or “either could fit” (curriculum review).
+- **Optional supervision calculator:**
+  - Individual and group hours completed are entered separately and checked against AASECT limits; group hours over the cap don't count.
+  - **Educator offering:** 5 individual + 20 group hours (10 two-hour sessions) for $2,250. Partial needs are priced from internal unit rates and shown as totals only, with group hours rounded to 2-hour sessions and extra hours disclosed. Individual and group hours aren't interchangeable.
+  - Counselor and Therapist supervision stays unpriced.
+  - Supervision is never added automatically. A checkbox adds it to a separate combined estimate, and education discounts don't apply to it.
+- **Results:**
+  1. Educational progress.
+  2. Recommended educational pathway.
+  3. Additional coursework.
+  4. SAR.
+  5. Remaining supervision requirements.
+  6. Optional NWIOI supervision.
+  7. Estimated investment and payment plans.
+
 ## Track finder & tuition (default page)
 
 Headline **“Your education should count.”**, tagline **“Save time. Save money. Build on what you already know.”** The estimator helps professionals avoid paying again for qualifying education they've already completed.

@@ -52,7 +52,7 @@ app.get('/api/config', (req, res) => {
   const paths = Object.values(activeRulesets()).map(publicRuleset);
   const catalog = store.tracks.get() || {};
   const examples = { core: catalog.coreKnowledgeExample || '', skills: Object.fromEntries(Object.entries(catalog.credentials || {}).map(([k, v]) => [k, v.skillsExample || ''])) };
-  res.json({ paths, links: publicLinks(s, preview), preview, examples, tierNames: catalog.tierNames, documentReview: aiAvailable() ? 'ai' : 'offline-demo' });
+  res.json({ paths, links: publicLinks(s, preview), preview, examples, tierNames: catalog.tierNames, philosophy: catalog.philosophy || null, documentReview: aiAvailable() ? 'ai' : 'offline-demo' });
 });
 
 // Track finder: recommend an NWIOI tier for a credential and price it.
@@ -68,7 +68,10 @@ app.post('/api/track-estimate', (req, res) => {
   const a = b.additional && typeof b.additional === 'object' ? b.additional : {};
   const result = trackEstimate(catalog, r, {
     total: val(b.total), core: val(b.core), skills: val(b.skills), liveCore: val(b.liveCore), liveSkills: val(b.liveSkills),
-    college: b.college && typeof b.college === 'object' ? b.college : null, ce: b.ce && typeof b.ce === 'object' ? b.ce : null, supervision: val(b.supervision), sar: b.sar ?? null, supervisionWhere: b.supervisionWhere ?? null,
+    college: b.college && typeof b.college === 'object' ? b.college : null, ce: b.ce && typeof b.ce === 'object' ? b.ce : null,
+    prior: b.prior && typeof b.prior === 'object' ? b.prior : null,
+    supervisionIndividual: val(b.supervisionIndividual), supervisionGroup: val(b.supervisionGroup), supervisionPlan: b.supervisionPlan ?? null,
+    includeSupervision: b.includeSupervision === true, tuitionOverride: b.tuitionOverride ?? null, supervision: val(b.supervision), sar: b.sar ?? null, supervisionWhere: b.supervisionWhere ?? null,
     additional: { nwioiCeus: a.nwioiCeus ?? null, outsideCost: a.outsideCost ?? null },
     alaCarte: { coreCeus: m.coreCeus ?? null, skillsCeus: m.skillsCeus ?? null, sar: typeof m.sar === 'boolean' ? m.sar : null, individualHours: m.individualHours ?? null, groupSessions: m.groupSessions ?? null },
   }, { preview: isPreview(req), links: { booking: s.schedulingUrl, calendar: s.calendarUrl, contact: s.contactUrl } });

@@ -62,6 +62,15 @@ export function validateCatalog(catalog, rulesetsByPath) {
     if (c.education && c.education.coreKnowledge + c.education.skillsAsync + c.education.skillsLive !== c.ceus) errors.push(`${cred}: education breakdown doesn't add up to ${c.ceus} hours`);
     if (c.education && c.education.skillsLive > b.skills) errors.push(`${cred}: live skills hours exceed ${b.skills}`);
     if (tiers.alaCarte?.supervision) errors.push(`${cred}: supervision rates must not be stored in the public catalog`);
+    const so = tiers.supervisionOffering;
+    if (so) {
+      const sr = req(r, 'supervision');
+      if (so.individualHours + so.groupHours !== b.supervision) errors.push(`${cred}: supervision offering is ${so.individualHours + so.groupHours} hours; AASECT requires ${b.supervision}`);
+      if (so.individualHours < sr.individualMin) errors.push(`${cred}: supervision offering has fewer individual hours than AASECT's ${sr.individualMin}`);
+      if (sr.groupMax !== undefined && so.groupHours > sr.groupMax) errors.push(`${cred}: supervision offering exceeds AASECT's ${sr.groupMax} group hours`);
+      if (so.groupSessions * so.groupSessionHours !== so.groupHours) errors.push(`${cred}: ${so.groupSessions} × ${so.groupSessionHours}-hour sessions ≠ ${so.groupHours} group hours`);
+      if (so.internal && so.individualHours * so.internal.individualRatePerHour + so.groupSessions * so.internal.groupRatePerSessionPerStudent !== so.total) errors.push(`${cred}: supervision offering total doesn't match its internal pricing`);
+    }
     for (const st of [c.status, tiers.alaCarte?.ceuRate?.status, tiers.alaCarte?.sar?.status].filter(Boolean)) {
       if (!['draft', 'approved'].includes(st)) errors.push(`${cred}: status must be "draft" or "approved" (found "${st}")`);
     }
@@ -219,13 +228,32 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   const b = benchmarks(ruleset);
   const ck = parseHours(input.core, b.core);
   const sk = parseHours(input.skills, b.skills);
+  // Quick Estimate: academic coursework, AASECT CE, other certifying-body CE and uncertain
+  // education can all be entered at once (no single approval type to choose).
+  if (input.prior && typeof input.prior === 'object') {
+    const n = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v));
+    const pr0 = input.prior, acad = n(pr0.academic), aasect = n(pr0.aasect), other = n(pr0.other), unc = n(pr0.uncertain);
+    const any = [acad, aasect, other, unc].some((x) => x !== null);
+    if (pr0.unsure === true && !any) input = { ...input, college: { answer: 'unsure' }, ce: { answer: 'unsure' } };
+    else if (any) {
+      input = { ...input,
+        college: { answer: acad > 0 ? 'yes' : 'no', unit: pr0.academicUnit === 'credits' ? 'credits' : 'hours', amount: acad },
+        ce: { answer: (aasect || 0) + (other || 0) + (unc || 0) > 0 ? 'yes' : 'no', aasect, other, unsure: unc } };
+    }
+  }
   const hasSources = Boolean(input.college?.answer || input.ce?.answer);
   const sources = hasSources ? priorSources(b, ruleset.creditRules, input.college, input.ce) : null;
   const tot = sources
     ? (sources.state === 'hours' ? { state: 'hours', hours: sources.total } : sources.state === 'zero' ? { state: 'hours', hours: 0 } : sources.state === 'unsure' ? { state: 'unsure' } : { state: 'unanswered' })
     : parseHours(input.total, b.education);
   const liveIn = { core: parseHours(input.liveCore, b.core), skills: parseHours(input.liveSkills, b.skills) };
-  const sup = parseHours(input.supervision, b.supervision);
+  const supReqR = req(ruleset, 'supervision');
+  const supInd = parseHours(input.supervisionIndividual, b.supervision);
+  const supGrp = parseHours(input.supervisionGroup, b.supervision);
+  const sup = supInd.state === 'hours' || supGrp.state === 'hours'
+    ? { state: 'hours', hours: Math.min(b.supervision, (supInd.hours || 0) + Math.min(supGrp.hours || 0, supReqR.groupMax ?? b.supervision)) }
+    : parseHours(input.supervision, b.supervision);
+  const supPlan = ['nwioi', 'independent', 'unsure'].includes(input.supervisionPlan) ? input.supervisionPlan : null;
   const sar = ['yes', 'no', 'unsure'].includes(input.sar) ? input.sar : null;
   const where = ['nwioi', 'outside', 'help'].includes(input.supervisionWhere) ? input.supervisionWhere : null;
   const booking = usableLink(links.booking, preview);
@@ -237,7 +265,9 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
 
   // ---- Core: Educator = comprehensive Core Program (education + supervision + SAR);
   //      Counselor / Therapist = Education Core (99 education hours only).
-  const c = tiers.core;
+  // Preview-only price comparison: ?educatorTuition=NNNN (never honored publicly).
+  const override = preview && Number.isFinite(Number(input.tuitionOverride)) && Number(input.tuitionOverride) > 0 && Number(input.tuitionOverride) < 50000 ? Math.round(Number(input.tuitionOverride)) : null;
+  const c = override && cred === 'sexuality_educator' ? { ...tiers.core, tuition: override } : tiers.core;
   const comprehensive = c.kind === 'comprehensive';
   const coreName = comprehensive ? names.core : (names.educationCore || 'Education Core');
   const cVisible = visible(c.status, preview);
@@ -252,9 +282,10 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   }
   const ed = c.education || { coreKnowledge: c.curriculumMapping?.core, skillsAsync: null, skillsLive: null };
   const label = b.trainingLabel;
+  const wk = c.workshops;
   const edItems = [
-    `${ed.coreKnowledge} Core Knowledge CEUs`,
-    ...(ed.skillsAsync !== null && ed.skillsAsync !== undefined ? [`${ed.skillsAsync} asynchronous ${label} CEUs`, `${ed.skillsLive} live ${label} CEUs`] : []),
+    `${ed.coreKnowledge} ${ed.coreKnowledgeAsync ? 'asynchronous ' : ''}Core Knowledge hours`,
+    ...(ed.skillsAsync !== null && ed.skillsAsync !== undefined ? [`${ed.skillsAsync} asynchronous ${label} hours`, `${ed.skillsLive} live ${label} hours${wk ? ` (${wk.count} ${wk.cadence} ${wk.hours}-hour workshops)` : ''}`] : []),
   ];
   const sarPrice = tiers.alaCarte?.sar && visible(tiers.alaCarte.sar.status, preview) ? tiers.alaCarte.sar.price : null;
   const enrollLink = cVisible ? usableLink(c.links?.enroll, preview) : null;
@@ -273,10 +304,11 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
     lead: c.lead,
     keyLine: comprehensive
       ? `${c.ceus} education hours, ${c.supervision.individualHours + c.supervision.groupHours} supervision hours, and SAR included`
-      : `${c.ceus} education hours. Supervision and SAR available separately`,
+      : `${c.ceus} education hours${c.durationMonths ? ` over ${c.durationMonths} months` : ''}. SAR and supervision available separately`,
+    durationMonths: c.durationMonths || null, workshops: wk || null, overridden: Boolean(override),
     included: comprehensive
       ? [...edItems, `Supervision: ${c.supervision.description} (over at least ${c.minMonths} months)`, 'SAR included', ...c.highlights]
-      : [...edItems, `${c.ceus} education hours in total`, 'Supervision available separately', `SAR available separately${sarPrice ? ` (${money(sarPrice)})` : ''}`, ...c.highlights],
+      : [...edItems, `${c.ceus} education hours in total`, `SAR available separately${sarPrice ? ` (${money(sarPrice)})` : ''}`, 'Supervision optional and separate', ...c.highlights],
     supervisionNote: comprehensive ? null : c.supervisionNote,
     cta: { label: 'Review my prior training', link: booking },
     secondary: { label: 'Explore the NWIOI course library', link: library },
@@ -374,69 +406,11 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
     secondary: { label: 'Book a free admissions call', link: usableLink(links.calendar, preview) || booking },
   };
 
-  // ---- SAR: included in the comprehensive Core; $650 separately otherwise, only when needed.
+  // ---- SAR: included in a comprehensive Core; otherwise $650 separately, only when needed.
   const sarInfo = comprehensive
     ? { status: 'included' }
-    : { status: sar === 'yes' ? 'notNeeded' : sar === 'no' ? 'needed' : 'optional', price: sarPrice, display: sarPrice !== null ? money(sarPrice) : null };
+    : { status: sar === 'yes' ? 'notNeeded' : sar === 'no' ? 'needed' : sar === 'unsure' ? 'optional' : 'unanswered', price: sarPrice, display: sarPrice !== null ? money(sarPrice) : null };
   const sarCost = !comprehensive && sar === 'no' && sarPrice !== null ? sarPrice : 0;
-
-  // ---- Estimated Educational Investment (education only; never supervision).
-  const r = rateNum;
-  const corePath = cVisible && r !== null ? {
-    tuition: c.tuition, tuitionDisplay: money(c.tuition),
-    additionalMin: ac.min, additionalMax: ac.max, additionalCostMin: money(ac.min * r), additionalCostMax: money(ac.max * r),
-    sar: sarInfo,
-    totalMin: c.tuition + ac.min * r + sarCost, totalMax: c.tuition + ac.max * r + sarCost,
-    totalMinDisplay: money(c.tuition + ac.min * r + sarCost), totalMaxDisplay: money(c.tuition + ac.max * r + sarCost),
-    payInFullTotalMin: corePrice.payInFull ? money2(corePrice.payInFull.amount + ac.min * r + sarCost) : null,
-  } : null;
-  const alaPath = coursework.state === 'known' && coursework.cost ? {
-    hours: coursework.remaining, remainingCore: coursework.remainingCore, remainingSkills: coursework.remainingSkills,
-    courseCost: coursework.cost.amount, courseCostDisplay: coursework.cost.display,
-    sar: comprehensive ? { status: sar === 'yes' ? 'notNeeded' : sar === 'no' ? 'needed' : 'optional', price: sarPrice, display: sarPrice !== null ? money(sarPrice) : null } : sarInfo,
-    total: coursework.cost.amount + (sar === 'no' && sarPrice !== null ? sarPrice : 0),
-    totalDisplay: money(coursework.cost.amount + (sar === 'no' && sarPrice !== null ? sarPrice : 0)),
-  } : null;
-
-  // Which educational pathway fits. Education Core costs $35/hour like individual courses, so it
-  // only makes sense when the student wouldn't be paying again for hours they've already done.
-  // Prior hours that overlap Core's own content are "paid twice"; if that outweighs Core's
-  // pay-in-full discount, individual courses fit better.
-  const pifSavings = corePrice.payInFull ? c.tuition - corePrice.payInFull.amount : 0;
-  let recommended = null, overlap = null, overlapRange = null;
-  const reasons = [];
-  const cat = ck.state === 'hours' && sk.state === 'hours';
-  if (!comprehensive && cVisible && r !== null) {
-    const coveredCore = c.curriculumMapping?.core ?? 39, coveredSkills = c.curriculumMapping?.skills ?? 60;
-    const coreGap = b.core - coveredCore;
-    // Hours of prior education that would be "paid again" inside the Education Core.
-    // Fewest: prior Core Knowledge fills the gap Core leaves open first. Most: it repeats
-    // topics Core already teaches. Skills hours always overlap (Core includes all 60).
-    if (cat) overlapRange = [Math.max(0, ck.hours - coreGap) + Math.min(sk.hours, coveredSkills), Math.min(ck.hours, coveredCore) + Math.min(sk.hours, coveredSkills)];
-    else if (tot.state === 'hours' && ck.state !== 'hours' && sk.state !== 'hours') overlapRange = [Math.max(0, tot.hours - cov.gapBeforePrior), Math.min(tot.hours, c.ceus)];
-    if (overlapRange) {
-      overlap = overlapRange[0];
-      if (overlapRange[0] * r > pifSavings) {
-        recommended = 'alaCarte';
-        reasons.push(`Your prior training may already cover at least ${plural(overlapRange[0], 'hour')} of what the ${coreName} includes. Choosing individual courses means you wouldn’t pay again for that education.`);
-      } else if (overlapRange[1] * r <= pifSavings) {
-        recommended = 'core';
-        reasons.push(overlapRange[1] === 0
-          ? `Your prior training doesn’t overlap what the ${coreName} teaches. It costs the same $${r} per hour as individual courses and adds payment plans, a ${corePrice.payInFull?.percent ?? 0}% pay-in-full discount, and structured live training.`
-          : `At most ${plural(overlapRange[1], 'hour')} of the ${coreName} may overlap your prior training, less than its pay-in-full discount, and it includes structured live training.`);
-      } else {
-        reasons.push(`Either path could cost less. It depends on whether your prior Core Knowledge topics match what the ${coreName} teaches (between ${overlapRange[0]} and ${plural(overlapRange[1], 'hour')} could overlap). A curriculum review will show which path saves more.`);
-      }
-      reasons.push('Based on your answers. Admissions will review your prior training to confirm which topics and live hours count.');
-    }
-  } else if (comprehensive && (answered(tot) || (answered(ck) && answered(sk)))) {
-    recommended = 'core';
-    reasons.push(`The ${coreName} includes ${c.ceus} education hours, your full supervision package, and SAR at a fixed tuition.`);
-    if (sup.state === 'hours' && sup.hours / b.supervision >= catalog.recommendation.modularWhenPriorSupervisionShareAtLeast) reasons.push(`You’ve completed about ${sup.hours} of the ${b.supervision} supervision hours. Ask admissions whether ${names.alaCarte} fits better.`);
-  }
-  const ready = recommended !== null || reasons.length > 0;
-  const notes = [];
-  if (sar === 'yes') notes.push(comprehensive ? 'You said you’ve completed a SAR. SAR is included in the Core Program either way, and tuition stays the same.' : 'You said you’ve completed a SAR, so it isn’t added to your estimate. Admissions can confirm it meets the requirement.');
 
   // ---- Live (synchronous) training still required.
   const liveCoreCore = c.curriculumMapping?.live?.core ?? null, liveSkillsCore = c.curriculumMapping?.live?.skills ?? ed.skillsLive ?? null;
@@ -446,24 +420,130 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
       remainingWithCore: liveCoreCore === null ? null : Math.max(0, b.coreLiveMin - liveCoreCore - priorLiveCore), remainingWithout: Math.max(0, b.coreLiveMin - priorLiveCore) },
     skills: { required: b.skillsLiveMin, prior: liveIn.skills.state === 'hours' ? liveIn.skills.hours : null, coreProvides: liveSkillsCore,
       remainingWithCore: liveSkillsCore === null ? null : Math.max(0, b.skillsLiveMin - liveSkillsCore - priorLiveSkills), remainingWithout: Math.max(0, b.skillsLiveMin - priorLiveSkills) },
+    individualLiveAvailable: Boolean(m.liveSkillsAvailable),
   };
 
-  // ---- Supervision: requirement status only. Never priced.
-  const supReq = req(ruleset, 'supervision');
+  // ---- Estimated Educational Investment (education only; supervision is never part of it).
+  const r = rateNum;
+  const corePath = cVisible && r !== null ? {
+    tuition: c.tuition, tuitionDisplay: money(c.tuition),
+    additionalMin: ac.min, additionalMax: ac.max, additionalCostMin: money(ac.min * r), additionalCostMax: money(ac.max * r),
+    sar: sarInfo,
+    totalMin: c.tuition + ac.min * r + sarCost, totalMax: c.tuition + ac.max * r + sarCost,
+    totalMinDisplay: money(c.tuition + ac.min * r + sarCost), totalMaxDisplay: money(c.tuition + ac.max * r + sarCost),
+    payInFullTotalMin: corePrice.payInFull ? money2(corePrice.payInFull.amount + ac.min * r + sarCost) : null,
+  } : null;
+  const sarA = sar === 'no' && sarPrice !== null ? sarPrice : 0;
+  const alaPath = coursework.state === 'known' && coursework.cost ? {
+    hours: coursework.remaining, remainingCore: coursework.remainingCore, remainingSkills: coursework.remainingSkills,
+    courseCost: coursework.cost.amount, courseCostDisplay: coursework.cost.display,
+    sar: { status: sarInfo.status === 'included' ? (sar === 'yes' ? 'notNeeded' : sar === 'no' ? 'needed' : 'optional') : sarInfo.status, price: sarPrice, display: sarPrice !== null ? money(sarPrice) : null },
+    total: coursework.cost.amount + sarA, totalDisplay: money(coursework.cost.amount + sarA),
+  } : null;
+
+  // ---- Recommended educational pathway. Supervision plays no part. Based on remaining qualifying
+  // requirements by category, live-training needs and availability, and relative educational cost.
+  // Core tuition is compared at its pay-in-full price (the lowest available to everyone).
+  const cat = ck.state === 'hours' && sk.state === 'hours';
+  let recommended = null, overlapRange = null, overlap = null;
+  const reasons = [];
+  let indMin = null, indMax = null;
+  if (cat) { indMin = indMax = (b.core - ck.hours) + (b.skills - sk.hours); }
+  else if (tot.state === 'hours' && ck.state !== 'hours' && sk.state !== 'hours') { indMin = Math.max(0, b.education - tot.hours); indMax = tot.hours === 0 ? b.education : b.education; }
+  if (cVisible && r !== null && indMin !== null) {
+    const coreBase = corePrice.payInFull ? corePrice.payInFull.amount : c.tuition;
+    const coreMin = coreBase + ac.min * r, coreMax = coreBase + ac.max * r;
+    const indCostMin = indMin * r, indCostMax = indMax * r;
+    const liveGap = live.skills.remainingWithout;
+    const liveUnavailable = !live.individualLiveAvailable && liveGap > 0;
+    const coveredCore = c.curriculumMapping?.core ?? 39, coveredSkills = c.curriculumMapping?.skills ?? 60;
+    if (cat) overlapRange = [Math.max(0, ck.hours - (b.core - coveredCore)) + Math.min(sk.hours, coveredSkills), Math.min(ck.hours, coveredCore) + Math.min(sk.hours, coveredSkills)];
+    else overlapRange = [Math.max(0, tot.hours - cov.gapBeforePrior), Math.min(tot.hours, c.ceus)];
+    overlap = overlapRange[0];
+    const fmt = (x) => money(x);
+    if (indMax === 0) {
+      recommended = 'none';
+      reasons.push('Your prior education may already meet the Core Knowledge and skills training hour requirements, so we don’t recommend buying more education.');
+      if (live.core.remainingWithout > 0 || live.skills.remainingWithout > 0) reasons.push('Check your live (synchronous) hours: AASECT requires at least 15 live Core Knowledge hours and 30 live skills training hours.');
+    } else if (indCostMax <= coreMin) {
+      // Individual courses cost less however the overlap works out.
+      if (liveUnavailable && liveGap >= (liveSkillsCore ?? 0) && liveSkillsCore && coreMin - indCostMax < liveGap * r) {
+        recommended = 'core';
+        reasons.push(`You still need ${plural(liveGap, 'live skills training hour')}. The ${coreName} includes ${liveSkillsCore} live hours${wk ? ` (${wk.count} ${wk.cadence} ${wk.hours}-hour workshops)` : ''}, which individual NWIOI CE courses don’t currently offer. Individual courses would cost about ${fmt(coreMin - indCostMax)} less, but you’d need to find the live training elsewhere.`);
+      } else {
+        recommended = 'alaCarte';
+        reasons.push(`Individual CE courses cover what you still need for about ${indCostMin === indCostMax ? fmt(indCostMin) : `${fmt(indCostMin)}–${fmt(indCostMax)}`}, less than the ${coreName}${overlapRange[0] > 0 ? `, and you wouldn’t pay again for about ${plural(overlapRange[0], 'hour')} you’ve already completed` : ''}.`);
+        if (liveUnavailable) reasons.push(`You’ll still need ${plural(liveGap, 'live skills training hour')}. Individual NWIOI CE courses don’t currently include live hours, so plan to complete them with another provider or ask admissions.`);
+      }
+    } else if (indCostMin > coreMax) {
+      recommended = 'core';
+      reasons.push(`The ${coreName} costs less than buying what you still need as individual courses${liveSkillsCore ? `, and it includes ${liveSkillsCore} live skills training hours` : ''}.`);
+    } else if (liveUnavailable && liveSkillsCore) {
+      recommended = 'core';
+      reasons.push(`The costs are close. The ${coreName} includes the ${liveSkillsCore} live skills training hours you still need${wk ? ` through ${wk.count} ${wk.cadence} workshops` : ''}, which individual NWIOI CE courses don’t currently offer.`);
+    } else {
+      reasons.push(`Either path could cost less. It depends on whether your prior topics match what the ${coreName} teaches (between ${overlapRange[0]} and ${plural(overlapRange[1], 'hour')} could overlap). A curriculum review will show which path saves more.`);
+    }
+    reasons.push('Based on your answers. Admissions will review your prior training to confirm which topics and live hours count.');
+  }
+  const ready = recommended !== null || reasons.length > 0;
+  const notes = [];
+  if (sar === 'yes') notes.push('You said you’ve completed a SAR, so it isn’t added to your estimate. Admissions can confirm it meets the requirement.');
+
+  // ---- Supervision: an AASECT requirement, not a required NWIOI purchase. Individual and group hours
+  // are tracked separately against AASECT's limits (they aren't interchangeable in NWIOI's offering).
+  const supReq = supReqR;
+  const groupMax = supReq.groupMax ?? (b.supervision - supReq.individualMin);
+  const ind = supInd.state === 'hours' ? supInd.hours : 0, grp = supGrp.state === 'hours' ? supGrp.hours : 0;
+  const knownSplit = supInd.state === 'hours' || supGrp.state === 'hours';
+  const countedGroup = Math.min(grp, groupMax);
+  const completedCounted = Math.min(b.supervision, ind + countedGroup);
+  const remainingTotal = Math.max(0, b.supervision - completedCounted);
+  const remIndMin = Math.max(0, supReq.individualMin - ind);
+  const flex = Math.max(0, remainingTotal - remIndMin);
+  const groupAllowed = Math.min(flex, groupMax - countedGroup);
+  const mustBeIndividual = Math.min(remainingTotal, remIndMin + (flex - groupAllowed));
   const supervision = {
-    required: b.supervision, individualMin: supReq.individualMin, minMonths: b.minMonths,
-    completed: sup.state === 'hours' ? sup.hours : null, state: sup.state,
-    remaining: sup.state === 'hours' ? Math.max(0, b.supervision - sup.hours) : null,
-    included: comprehensive, packageDescription: comprehensive ? c.supervision.description : null,
-    note: comprehensive ? null : c.supervisionNote,
+    required: b.supervision, individualMin: supReq.individualMin, groupMax, minMonths: b.minMonths,
+    completedIndividual: supInd.state === 'hours' ? ind : null, completedGroup: supGrp.state === 'hours' ? grp : null,
+    groupNotCounted: Math.max(0, grp - groupMax),
+    completed: knownSplit ? completedCounted : (sup.state === 'hours' ? sup.hours : null), state: knownSplit ? 'hours' : sup.state,
+    remaining: knownSplit ? remainingTotal : (sup.state === 'hours' ? Math.max(0, b.supervision - sup.hours) : null),
+    remainingIndividual: knownSplit ? mustBeIndividual : null, remainingGroupAllowed: knownSplit ? groupAllowed : null,
+    plan: supPlan, included: comprehensive, packageDescription: comprehensive ? c.supervision.description : null,
+    note: c.supervisionNote || null,
+    rules: (supReq.countingNotes || []).slice(0, 4),
   };
+  // NWIOI's optional offering (Educator only for now). Only totals and quantities leave the server.
+  const so = tiers.supervisionOffering;
+  let offering = null;
+  if (so && visible(so.status, preview)) {
+    const unitInd = so.internal.individualRatePerHour, unitSession = so.internal.groupRatePerSessionPerStudent;
+    const full = { individualHours: so.individualHours, groupHours: so.groupHours, groupSessions: so.groupSessions, groupSessionHours: so.groupSessionHours, total: so.total, totalDisplay: money(so.total), description: so.description };
+    let partial = null;
+    if (knownSplit) {
+      const buyInd = mustBeIndividual;
+      const buyGroupHours = groupAllowed;
+      const sessions = Math.ceil(buyGroupHours / so.groupSessionHours);
+      const total = buyInd * unitInd + sessions * unitSession;
+      partial = { individualHours: buyInd, groupHours: buyGroupHours, groupSessions: sessions, groupSessionHours: so.groupSessionHours,
+        extraGroupHours: sessions * so.groupSessionHours - buyGroupHours, total, totalDisplay: money(total), isFull: buyInd === so.individualHours && sessions === so.groupSessions };
+    }
+    offering = { available: true, full, partial, discountsApply: Boolean(so.discountsApply), needed: knownSplit ? remainingTotal > 0 : null };
+  }
+  const includeSupervision = input.includeSupervision === true && offering && supPlan !== 'independent';
+  const supervisionCost = includeSupervision ? (offering.partial ? offering.partial.total : offering.full.total) : 0;
 
+  const recTotalMin = recommended === 'alaCarte' && alaPath ? alaPath.total : recommended === 'none' ? sarCost : corePath ? corePath.totalMin : null;
+  const recTotalMax = recommended === 'alaCarte' && alaPath ? alaPath.total : recommended === 'none' ? sarCost : corePath ? corePath.totalMax : null;
   const investment = {
     title: 'Estimated Educational Investment',
-    excludes: comprehensive
-      ? 'Includes education, supervision and SAR in the Core Program. Excludes AASECT application and certification fees and other external expenses.'
-      : 'Education only. Excludes supervision and other external certification expenses, such as AASECT application and certification fees.',
+    excludes: 'Education only. Supervision, AASECT application and certification fees, and other external expenses aren’t included.',
     core: corePath, alaCarte: alaPath, recommended, sar: sarInfo,
+    combined: includeSupervision && recTotalMin !== null
+      ? { supervision: supervisionCost, supervisionDisplay: money(supervisionCost), totalMin: recTotalMin + supervisionCost, totalMax: recTotalMax + supervisionCost,
+        totalMinDisplay: money(recTotalMin + supervisionCost), totalMaxDisplay: money(recTotalMax + supervisionCost), basis: recommended === 'alaCarte' ? 'alaCarte' : recommended === 'none' ? 'none' : 'core' }
+      : null,
   };
 
   // Equity Scholarship: its own rate (one tuition discount per enrollment). Seats are shown
@@ -484,7 +564,7 @@ export function trackEstimate(catalog, ruleset, input, { preview = false, links 
   return {
     credential: cred, pathName: ruleset.pathName, rulesetVersion: ruleset.version, benchmarks: b,
     recommended, startingPoint: recommended ?? 'core', ready, reasons, notes, preview, tierNames: { ...names, core: coreName },
-    tracks: { core, alaCarte }, prior, savings: null, investment, live, supervision, overlap, overlapRange,
+    tracks: { core, alaCarte }, prior, savings: null, investment, live, supervision, offering, overlap, overlapRange, philosophy: catalog.philosophy || null,
     examples: { core: catalog.coreKnowledgeExample, skills: tiers.skillsExample },
     scholarship, booking, calendar: usableLink(links.calendar, preview) || booking, library, contact: usableLink(links.contact, preview),
   };
