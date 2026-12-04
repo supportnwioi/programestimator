@@ -45,7 +45,7 @@ const det = (id, summary, body, cls = '') => `<details class="explain ${cls}" id
 function slider(id, key, label, max, value, hint = '', step = 1, suffix = `of ${max}`) {
   return `<div class="slider" data-slider="${key}">
     <div class="slider-head"><label for="${id}">${label}</label>
-      <span class="slider-val"><input type="number" class="slider-num" id="${id}-num" data-key="${key}" min="0" max="${max}" step="${step}" inputmode="decimal" value="${value}" aria-label="${esc(label.replace(/<[^>]+>/g, ''))} (hours)"> <span class="muted small">${suffix}</span></span></div>
+      <span class="slider-val"><input type="number" class="slider-num" id="${id}-num" data-key="${key}" min="0" max="${max}" step="${step}" inputmode="decimal" value="${value}" aria-label="${esc(label.replace(/<[^>]+>/g, ''))} (hours)"> <span class="muted small" data-suffix="${key}">${suffix}</span></span></div>
     <input type="range" id="${id}" data-key="${key}" min="0" max="${max}" step="${step}" value="${value}">
     ${hint ? `<p class="small muted slider-hint">${hint}</p>` : ''}
   </div>`;
@@ -126,19 +126,25 @@ function detailEntry(p) {
 }
 
 function supervisionSection(p) {
-  const s = state.sup, sp = p.supervision, d = defaults();
+  const sp = p.supervision, d = defaults();
+  const R = state.sup.exception && sp.exception ? sp.exception : sp;
+  // Keep completed hours within what AASECT allows for this pathway.
+  state.sup.individual = Math.min(state.sup.individual, R.total);
+  state.sup.group = Math.min(state.sup.group, R.groupMax);
+  state.sup.primary = Math.min(state.sup.primary, state.sup.individual);
+  const s = state.sup;
   const arr = cfg.supervision.educatorArrangement;
   return `<section class="card step" aria-labelledby="sup-h">
     <div class="step-head"><h2 id="sup-h"><span class="step-n">2</span> Your supervision <span class="optional">optional</span></h2></div>
     <label class="toggle"><input type="checkbox" data-include-sup ${state.includeSup ? 'checked' : ''}> Include supervision in my estimate</label>
     <div id="sup-body" ${state.includeSup ? '' : 'hidden'}>
       <p class="small">Your supervisor should be someone who aligns with your professional goals, learning style and areas of interest. ${p.path === 'sexuality_educator' ? '' : 'You are not required to purchase supervision through NWIOI for the Counselor or Therapist pathways.'}</p>
-      <p class="small muted">AASECT requires <strong>${sp.total} hours</strong> with ${sp.supervisorTypes.length > 1 ? 'an ' + sp.supervisorTypes.join(' or an ') : 'an ' + esc(sp.supervisorTypes[0])}: at least ${sp.individualMin} individual${sp.primaryMin ? ` (${sp.primaryMin} with your primary supervisor)` : ''}, no more than ${sp.groupMax} group, over at least ${sp.minMonths} months${sp.maxPerMonth ? ` (up to ${sp.maxPerMonth} hours a month)` : ''}.</p>
+      <p class="small muted" data-testid="sup-rule">AASECT requires <strong>${R.total} hours</strong> with ${sp.supervisorTypes.length > 1 ? 'an ' + sp.supervisorTypes.join(' or an ') : 'an ' + esc(sp.supervisorTypes[0])}: ${R.primaryMin && R.primaryMin === R.individualMin ? `at least ${R.individualMin} individual hours with your primary supervisor` : `at least ${R.individualMin} individual${R.primaryMin ? ` (${R.primaryMin} of them with your primary supervisor)` : ''}`}, and no more than ${R.groupMax} group hours count, over at least ${sp.minMonths} months${sp.maxPerMonth ? ` (up to ${sp.maxPerMonth} hours a month)` : ''}.</p>
       ${sp.exception ? `<label class="toggle small"><input type="checkbox" data-sup-flag="exception" ${s.exception ? 'checked' : ''}> I have ${esc(sp.exception.label)}</label>` : ''}
       <h3 class="sub">Supervision you’ve completed</h3>
-      ${slider('supInd', 'individual', 'Individual supervision hours', sp.total, s.individual)}
-      ${slider('supGrp', 'group', 'Group supervision hours', sp.total, s.group)}
-      ${sp.primaryMin ? slider('supPrim', 'primary', 'Of those individual hours, with your primary supervisor', sp.total, s.primary) : ''}
+      ${slider('supInd', 'individual', 'Individual supervision hours', R.total, s.individual)}
+      ${slider('supGrp', 'group', 'Group supervision hours', R.groupMax, s.group, `AASECT counts no more than ${R.groupMax} group hours.`, 0.5, `max ${R.groupMax}`)}
+      ${R.primaryMin ? slider('supPrim', 'primary', 'Of those individual hours, with your primary supervisor', s.individual, s.primary, '', 0.5, `of ${s.individual}`) : ''}
       <h3 class="sub">Your expected rates <span class="small muted">· planning assumptions, not NWIOI prices</span></h3>
       <div class="rates">
         <label class="rate"><span>Individual, per hour</span><span class="money-in">$<input type="number" min="0" step="5" inputmode="decimal" data-rate="individualRate" value="${esc(s.individualRate)}" placeholder="${d.individualPerHour}"></span></label>
@@ -295,7 +301,11 @@ $app.addEventListener('input', (ev) => {
     if (t.value !== '' && Number(t.value) !== v) t.value = v; // show the corrected value right away
     if (supKeys.includes(key)) state.sup[key] = v; else state.edu[key] = v;
     for (const el of $app.querySelectorAll(`[data-key="${key}"]`)) if (el !== t) el.value = v;
-    if (key === 'individual') { for (const el of $app.querySelectorAll('[data-key="primary"]')) el.max = v; if (state.sup.primary > v) { state.sup.primary = v; setSlider('primary', v); } }
+    if (key === 'individual') {
+      for (const el of $app.querySelectorAll('[data-key="primary"]')) el.max = v;
+      const suf = $app.querySelector('[data-suffix="primary"]'); if (suf) suf.textContent = `of ${v}`;
+      if (state.sup.primary > v) { state.sup.primary = v; setSlider('primary', v); }
+    }
     update();
   } else if (t.dataset.detail) {
     state.edu.detail[t.dataset.detail] = t.value === '' ? '' : n(t.value);
@@ -317,7 +327,7 @@ $app.addEventListener('change', (ev) => {
   } else if (t.name === 'unit') { state.edu.detail.unit = t.value; update(); }
   else if (t.name === 'groupMode') { state.sup.groupMode = t.value; rerenderSection('sup-h', supervisionSection(P())); }
   else if ('includeSup' in t.dataset) { state.includeSup = t.checked; $app.querySelector('#sup-body').hidden = !t.checked; update(); }
-  else if (t.dataset.supFlag) { state.sup[t.dataset.supFlag] = t.checked; update(); }
+  else if (t.dataset.supFlag) { state.sup[t.dataset.supFlag] = t.checked; rerenderSection('sup-h', supervisionSection(P())); $app.querySelector('[data-sup-flag]')?.focus(); }
   else if ('arrangement' in t.dataset) { state.sup.useArrangement = t.checked; update(); }
   else if ('sarDone' in t.dataset) { state.sar.done = t.checked; $app.querySelector('#sar-cost').hidden = t.checked; update(); }
 });

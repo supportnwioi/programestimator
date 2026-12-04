@@ -486,3 +486,32 @@ test('planner: desktop and phones — no horizontal scroll; sticky summary on ph
     await page.close();
   }
 });
+
+test('planner: supervision sliders can’t go beyond what AASECT counts', async () => {
+  const page = await newPage(BASE2);
+  const limits = { sexuality_educator: [25, 20], sexuality_counselor: [30, 15], sex_therapist: [50, 25] };
+  for (const [k, [total, groupMax]] of Object.entries(limits)) {
+    await pick(page, k);
+    if (!(await page.isChecked('[data-include-sup]'))) await page.check('[data-include-sup]');
+    assert.deepEqual([await page.getAttribute('#supInd', 'max'), await page.getAttribute('#supGrp', 'max')], [String(total), String(groupMax)], k);
+    await setNum(page, 'supGrp', 99);
+    assert.equal(await page.inputValue('#supGrp-num'), String(groupMax), `${k}: group capped at ${groupMax}`);
+  }
+  // Educator wording: the 5 individual hours are with the primary supervisor.
+  await pick(page, 'sexuality_educator');
+  await page.check('[data-include-sup]');
+  assert.match(await txt(page, '[data-testid="sup-rule"]'), /at least 5 individual hours with your primary supervisor, and no more than 20 group hours count/);
+  await setNum(page, 'supInd', 4);
+  assert.equal(await page.getAttribute('#supPrim', 'max'), '4', 'primary hours follow individual hours');
+  assert.equal(await txt(page, '[data-suffix="primary"]'), 'of 4');
+  await setNum(page, 'supPrim', 9);
+  assert.equal(await page.inputValue('#supPrim-num'), '4');
+  // Therapist 10-year exception lowers the limits.
+  await pick(page, 'sex_therapist');
+  await page.check('[data-include-sup]');
+  await setNum(page, 'supGrp', 25);
+  await page.check('[data-sup-flag="exception"]');
+  assert.deepEqual([await page.getAttribute('#supInd', 'max'), await page.getAttribute('#supGrp', 'max'), await page.inputValue('#supGrp-num')], ['25', '12.5', '12.5']);
+  assert.match(await txt(page, '[data-testid="sup-rule"]'), /25 hours.*no more than 12\.5 group hours count/);
+  await page.close();
+});
