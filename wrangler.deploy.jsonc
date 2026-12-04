@@ -11,7 +11,7 @@
     {
       "class_name": "EstimatorContainer",
       "scheduling_policy": "durable_object",
-      "images": { "base": { "image": "registry.cloudflare.com/f6ee97e5a759676ea0d9397f66d028b7/nwioi-estimator-reviewed@sha256:e10864dbdd9e7aea15eda12a3014e8109c3babe64f2092f708fb9fc11496128a" } }
+      "images": { "base": { "image": "registry.cloudflare.com/f6ee97e5a759676ea0d9397f66d028b7/nwioi-estimator-scholarship@sha256:7bbbd298c1c09b6537ebfc2b5ec1dbde78b6893a59d7f94a4eae0f0ae0d9767a" } }
     }
   ],
   "durable_objects": {

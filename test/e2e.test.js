@@ -500,8 +500,8 @@ test('Track finder (preview): two compact options below the result; Core tuition
   assert.equal(await page.locator('#ala-flow').count(), 0);
   assert.equal(await text(page, '[data-testid="ala-action"]'), 'Build an À La Carte estimate');
   await page.click('[data-testid="scholarship"] summary');
-  assert.match(await text(page, '[data-testid="scholarship"]'), /NWIOI offers up to two Equity Scholarship seats each year across our Core Programs\./);
-  assert.equal(await page.getAttribute('[data-testid="scholarship-apply"]', 'href'), 'https://forms.wix.com/f/7167298250691576552');
+  assert.match(await text(page, '[data-testid="scholarship"]'), /Equity Scholarships are subject to availability across our Core Programs\./);
+  assert.equal(await page.getAttribute('[data-testid="scholarship-apply"]', 'href'), 'https://student.nwioi.com/scholarships/equity');
   await page.close();
 });
 

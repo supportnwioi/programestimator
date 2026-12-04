@@ -214,7 +214,7 @@ test('where prior learning came from: semester credits × 15; AASECT CE hour for
 
 test('Equity Scholarship: seat count only from a verified admissions record', () => {
   assert.equal(est('sex_therapist', {}).scholarship.seats, null);
-  assert.equal(est('sex_therapist', {}).scholarship.seatsPerYear, 2);
+  assert.equal(est('sex_therapist', {}).scholarship.seatsPerYear, null);
   const cat = structuredClone(DEFAULT_CATALOG);
   cat.equityScholarship.verifiedSeats = { remaining: 1 };
   assert.equal(est('sex_therapist', {}, { preview: true }, cat).scholarship.seats, null, 'no source/date → not shown');

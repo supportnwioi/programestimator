@@ -217,12 +217,12 @@
     "title": "Equity Scholarship",
     "discount": 0.05,
     "months": 24,
-    "seatsPerYear": 2,
-    "copy": "NWIOI offers up to two Equity Scholarship seats each year across our Core Programs. Approved recipients receive 5% off tuition and can spread payments over 24 months with no added fees. Ask us about eligibility and availability.",
+    "seatsPerYear": null,
+    "copy": "Equity Scholarships are subject to availability across our Core Programs. Approved recipients receive 5% off Core tuition and can spread payments over 24 months. Applicable education taxes and payment processing fees may affect your total.",
     "verifiedSeats": null,
     "_verifiedSeatsNote": "Only set from a verified admissions record, e.g. {\"remaining\": 1, \"year\": 2027, \"asOf\": \"2027-01-15\", \"source\": \"Admissions roster\"}. The calculator never reserves or decrements seats.",
     "_note": "Stands on its own: one tuition discount per enrollment (not combined with pay-in-full or installment discounts). Availability and eligibility confirmed by NWIOI.",
-    "applicationUrl": "https://forms.wix.com/f/7167298250691576552",
-    "_applicationNote": "Existing NWIOI scholarship application form, shown as a secondary link. The main CTA goes to the admissions inquiry link (Admin → Links)."
+    "applicationUrl": "https://student.nwioi.com/scholarships/equity",
+    "_applicationNote": "Live IMS Equity Scholarship application, shown as a separate application link. The main question/inquiry CTA still goes to admissions. No calculator answers or estimates are passed to the application."
   }
 }
