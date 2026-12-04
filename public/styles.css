@@ -629,3 +629,16 @@ body.finder .start-over:hover { background: var(--accent-soft); }
   .est-table td { white-space: normal; }
   .live-table { font-size: .8rem; }
 }
+
+/* ---- v3.1: savings beside the inputs on phones; the floating bar never covers content ---- */
+.savings-inline { display: none; margin: 14px 0 6px; padding: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.savings-inline:empty { display: none !important; }
+@media (max-width: 680px) {
+  .savings-inline { display: block; }
+  .savings-wide { display: none; }
+  body.finder .estimate-bar, body.finder .estimate-bar.is-shown { display: none !important; }
+}
+@media (min-width: 681px) {
+  html { scroll-padding-top: 110px; }
+  body.finder.typing .estimate-bar.is-shown { transform: translateY(-110%); visibility: hidden; }
+}

@@ -249,6 +249,7 @@ function priorQuestion(p) {
       ${pf('prior-uncertain', 'uncertain', 'Prior coursework you’re not sure about', 'Hours we’ll review with you. They aren’t counted until confirmed.')}
     </div>
     <p class="small"><button type="button" class="chip-btn" data-prior-none data-testid="prior-none">I don’t have any prior coursework</button> ${linkHtml({ url: ACADEMIC_URL }, 'AASECT degree requirements', 'small', 'academic-link')}</p>
+    <div id="savings-inline" class="savings-inline" aria-live="polite" data-testid="savings-inline">${savingsSummary('inline-')}</div>
     ${radioGroup('sar', 'Have you attended an AASECT-approved Sexuality Attitude Reassessment (SAR)?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']], state.sar)}
   </section>
   ${det('by-category', 'Detailed Review (optional): hours by category and live classes', `
@@ -282,6 +283,28 @@ const hrsRange = (a, b2) => (a === b2 ? plural(a, 'hour') : `${a}–${b2} hours`
 const moneyRange = (a, b2) => (a === b2 ? a : `${a}–${b2}`);
 const ELIGIBILITY_NOTE = 'This is an estimate, not a credit decision. NWIOI reviews your transcripts and certificates, and AASECT decides which hours count, including topic coverage.';
 
+// Savings headline. Rendered twice: inline below the prior coursework fields (phones) and at the top
+// of the result (wider screens); CSS shows one. `px` keeps the test ids distinct.
+function savingsSummary(px) {
+  if (!result) return '';
+  const pr = result.prior, ps = pr.programSavings, src = pr.sources;
+  if (ps) {
+    const hours = ps.exact ? plural(ps.hoursMin, 'hour') : `0–${ps.hoursMax} hours`;
+    const dollars = ps.dollarsMin ? moneyRange(ps.dollarsMin, ps.dollarsMax) : null;
+    const gapCore = pr.afterCore?.gapCore ?? ps.baselineHours;
+    return `<div class="savings-tiles">
+        <div class="tile" data-testid="${px}tile-hours"><span class="tile-label">Hours you could avoid repeating</span><strong data-testid="${px}save-hours">${hours}</strong></div>
+        <div class="tile" data-testid="${px}tile-dollars"><span class="tile-label">Coursework spending you could avoid</span><strong data-testid="${px}save-dollars">${esc(dollars || 'Ask admissions')}</strong></div>
+      </div>
+      ${ps.exact ? '' : `<p class="small" data-testid="${px}savings-range">Your savings depend on how much of your prior coursework counts toward the ${gapCore} Core Knowledge hours you’d still need after the 99-hour program. <button type="button" class="link" data-open-categories data-testid="${px}narrow-link">Enter your Core Knowledge hours</button> to narrow the estimate.</p>`}
+      <p class="small muted" data-testid="${px}savings-basis">Compared with the ${ps.baselineHours} hours${ps.baselineCost ? ` (${esc(ps.baselineCost)} at ${esc(ps.rate)} per hour)` : ''} you’d still need after NWIOI’s 99-hour program. Program tuition doesn’t change.</p>
+      ${ps.overlapHours ? `<p class="small muted" data-testid="${px}savings-overlap">${plural(ps.overlapHours, 'hour')} of your coursework repeat${ps.overlapHours === 1 ? 's' : ''} what the program already teaches, so ${ps.overlapHours === 1 ? 'it doesn’t' : 'they don’t'} lower the cost.</p>` : ''}
+      ${ps.pendingHours ? `<p class="small" data-testid="${px}pending">If your ${plural(ps.pendingHours, 'unsure hour')} qualif${ps.pendingHours === 1 ? 'ies' : 'y'}: up to ${plural(ps.pendingUpTo, 'more hour')}${ps.pendingDollars ? ` (${esc(ps.pendingDollars)})` : ''} could be avoided.</p>` : ''}`;
+  }
+  if (pr.unsure || src?.state === 'unsure' || (src?.ce?.pending && !src?.total)) return `<p data-testid="${px}result-body">We’ll review your ${src?.ce?.pending ? `${plural(src.ce.pending, 'unsure hour')} of ` : ''}prior coursework with you. Until it’s confirmed, the estimate gives no credit for it.</p>`;
+  return `<p class="muted" data-testid="${px}result-body">Enter your prior coursework above to see what it could save.</p>`;
+}
+
 // ---------------- the education estimate (directly below the inputs)
 function resultBlock() {
   if (!result) return '';
@@ -289,23 +312,7 @@ function resultBlock() {
   const src = pr.sources;
   const ed = result.tracks.core;
   // Headline: hours avoided and coursework spending avoided, against the post-program baseline.
-  let head;
-  if (ps) {
-    const hours = ps.exact ? plural(ps.hoursMin, 'hour') : `0–${ps.hoursMax} hours`;
-    const dollars = ps.dollarsMin ? moneyRange(ps.dollarsMin, ps.dollarsMax) : null;
-    head = `<div class="savings-tiles">
-        <div class="tile" data-testid="tile-hours"><span class="tile-label">Hours you could avoid repeating</span><strong data-testid="save-hours">${hours}</strong></div>
-        <div class="tile" data-testid="tile-dollars"><span class="tile-label">Coursework spending you could avoid</span><strong data-testid="save-dollars">${esc(dollars || 'Ask admissions')}</strong></div>
-      </div>
-      <p class="small" data-testid="savings-basis">Compared with the ${ps.baselineHours} hours${ps.baselineCost ? ` (${esc(ps.baselineCost)} at ${esc(ps.rate)} per hour)` : ''} you’d still need after NWIOI’s 99-hour program. Program tuition doesn’t change.</p>
-      ${ps.exact ? '' : '<p class="small" data-testid="savings-range">A range, because we don’t yet know which requirements your coursework covers. <button type="button" class="link" data-open-categories>Add hours by category</button> for an exact figure.</p>'}
-      ${ps.overlapHours ? `<p class="small muted" data-testid="savings-overlap">${plural(ps.overlapHours, 'hour')} of your coursework repeat${ps.overlapHours === 1 ? 's' : ''} what the program already teaches, so ${ps.overlapHours === 1 ? 'it doesn’t' : 'they don’t'} lower the cost.</p>` : ''}
-      ${ps.pendingHours ? `<p class="small" data-testid="pending">If your ${plural(ps.pendingHours, 'unsure hour')} qualif${ps.pendingHours === 1 ? 'ies' : 'y'}: up to ${plural(ps.pendingUpTo, 'more hour')}${ps.pendingDollars ? ` (${esc(ps.pendingDollars)})` : ''} could be avoided.</p>` : ''}`;
-  } else if (pr.unsure || src?.state === 'unsure' || (src?.ce?.pending && !src?.total)) {
-    head = `<p data-testid="result-body">We’ll review your ${src?.ce?.pending ? `${plural(src.ce.pending, 'unsure hour')} of ` : ''}prior coursework with you. Until it’s confirmed, here’s the estimate without credit for it.</p>`;
-  } else {
-    head = `<p class="muted" data-testid="result-body">Enter your prior coursework above to see what it could save. Until then, here’s the estimate without prior credit.</p>`;
-  }
+  const head = savingsSummary('');
   const parts = [];
   if (src?.college?.hours) parts.push(`${src.college.hours} from college classes${src.college.unit === 'credits' ? ` (${src.college.amount} semester credit${src.college.amount === 1 ? '' : 's'} × 15)` : ''}`);
   if (src?.ce?.aasectHours) parts.push(`${src.ce.aasectHours} from AASECT-approved CE`);
@@ -347,7 +354,7 @@ function resultBlock() {
   const reqs = det('reqs-more', `What AASECT requires for ${esc(result.pathName)}`, requirementsGuide(pathCfg()), 'reqs-more');
   return `<section class="card result" id="result" data-testid="quick-result" aria-labelledby="result-h">
     <h2 id="result-h" class="result-h" data-testid="result-h">What your prior coursework could save</h2>
-    ${head}
+    <div class="savings-wide">${head}</div>
     ${counted}
     ${covers}
     ${table}
@@ -509,6 +516,14 @@ function watchRows() {
   renderBar();
 }
 const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(updateBarVisibility); } };
+// Hide the floating bar while the student is typing or the on-screen keyboard is open,
+// so it never sits over a form control.
+const isField = (el) => el && el.matches?.('input:not([type=radio]):not([type=checkbox]), select, textarea');
+const keyboardOpen = () => Boolean(window.visualViewport && window.visualViewport.height < window.innerHeight * 0.75);
+function syncTyping() { document.body.classList.toggle('typing', isField(document.activeElement) || keyboardOpen()); }
+document.addEventListener('focusin', syncTyping);
+document.addEventListener('focusout', () => setTimeout(syncTyping, 0));
+window.visualViewport?.addEventListener('resize', syncTyping);
 window.addEventListener('scroll', onScroll, { passive: true });
 window.addEventListener('resize', onScroll);
 
@@ -536,6 +551,8 @@ function renderResult() {
     else if (sup) sup.innerHTML = state.path && !deciding() ? supervisionBlock(pathCfg()) : '';
     const opts = $main.querySelector('#options');
     if (opts) opts.innerHTML = optionsSection();
+    const inl = $main.querySelector('#savings-inline');
+    if (inl) inl.innerHTML = savingsSummary('inline-');
     for (const k of ['core', 'skills']) {
       const el = $main.querySelector(`[data-testid="live-issue-${k}"]`);
       if (el) el.textContent = result?.prior?.liveIssues?.find((x) => x.key === k)?.message || '';
@@ -815,7 +832,7 @@ $main.addEventListener('click', (ev) => {
   else if ('mode' in t.dataset) openMode(t.dataset.mode);
   else if ('openCategories' in t.dataset) {
     const d = $main.querySelector('#by-category');
-    if (d) { d.open = true; openState['by-category'] = true; d.scrollIntoView({ block: 'start' }); d.querySelector('input[type=number]')?.focus({ preventScroll: true }); }
+    if (d) { d.open = true; openState['by-category'] = true; d.scrollIntoView({ block: 'start' }); (d.querySelector('#core-num') || d.querySelector('input[type=number]'))?.focus({ preventScroll: true }); }
   } else if ('priorNone' in t.dataset) {
     const had = ['academic', 'aasect', 'other', 'uncertain'].some((k) => state.prior[k] > 0);
     state.prior = { ...freshPrior(), academicUnit: state.prior.academicUnit, academic: 0, aasect: 0, other: 0, uncertain: 0 };

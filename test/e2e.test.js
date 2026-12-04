@@ -391,7 +391,9 @@ test('v3: mixed sources 30 + 20 + 20 (half) = 60 hours; semester credits; unsure
   await settled(page);
   assert.match(squash(await text(page, '[data-testid="counted-hours"]')), /about 60 hours: 30 from college classes \+ 20 from AASECT-approved CE \+ 10 from other certifying-body CE \(half of 20 credits\)/);
   assert.equal(await text(page, '[data-testid="save-hours"]'), '0–51 hours', 'unassigned hours → range on the same baseline');
-  assert.match(await text(page, '[data-testid="savings-range"]'), /Add hours by category/);
+  assert.match(squash(await text(page, '[data-testid="savings-range"]')), /Your savings depend on how much of your prior coursework counts toward the 51 Core Knowledge hours you’d still need after the 99-hour program\. Enter your Core Knowledge hours to narrow the estimate/);
+  await page.click('[data-testid="narrow-link"]');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'core-num', 'link opens Detailed Review at Core Knowledge');
   // Unit switch converts instead of clearing: 30 hours → 2 credits.
   await page.check('input[name="academicUnit"][value="credits"]');
   await settled(page);
@@ -626,4 +628,54 @@ test('v3: desktop, tablet and phone — all three credentials, no horizontal scr
     for (const id of ['start-over', 'start-over-bottom', 'enroll-cta']) assert.ok((await page.locator(`[data-testid="${id}"]`).boundingBox()).height >= 40, id);
     await page.close();
   }
+});
+
+test('v3.1: phones — savings directly below the prior coursework fields; the brown bar never covers content or fields', async () => {
+  for (const width of [390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 700 }, isMobile: true, hasTouch: true });
+    page.on('pageerror', (e) => { throw e; });
+    await page.goto(BASE2);
+    await choose(page, 'sexuality_educator');
+    await prior(page, { academic: 30, aasect: 20, other: 20 });
+    await settled(page);
+    assert.ok(await page.isVisible('[data-testid="inline-save-hours"]'), `${width}: inline savings visible`);
+    assert.equal(await text(page, '[data-testid="inline-save-dollars"]'), '$0–$1,785');
+    assert.match(squash(await text(page, '[data-testid="inline-savings-range"]')), /depend on how much of your prior coursework counts toward the 51 Core Knowledge hours/);
+    assert.equal(await page.isVisible('[data-testid="save-hours"]'), false, 'not shown twice');
+    const y = (sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
+    assert.ok(await y('#prior-uncertain') < await y('[data-testid="savings-inline"]'), 'below the fields');
+    assert.ok(await y('[data-testid="savings-inline"]') < await y('#by-category'), 'before Detailed Review');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `${width}: no horizontal scroll`);
+    // Scroll through the whole page, focusing every field: the floating bar never appears over anything.
+    for (const frac of [0.3, 0.5, 0.7, 0.9, 1]) {
+      await page.evaluate((f) => window.scrollTo(0, document.documentElement.scrollHeight * f), frac);
+      await page.waitForTimeout(150);
+      assert.equal(await page.isVisible('#price-bar'), false, `${width}: bar hidden at ${frac}`);
+    }
+    await page.click('#by-category summary');
+    for (const id of ['#core-num', '#live-core', '#sup-ind', '#sup-grp']) {
+      await page.focus(id);
+      await page.waitForTimeout(150);
+      const covered = await page.evaluate((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, Math.max(1, r.top + r.height / 2));
+        return top && !document.querySelector(sel).contains(top) && top.closest('#price-bar') !== null;
+      }, id);
+      assert.equal(covered, false, `${width}: ${id} not covered`);
+    }
+    await page.close();
+  }
+});
+
+test('v3.1: wider screens — bar hides while a field is focused', async () => {
+  const page = await newPage(BASE2, { viewport: { width: 1100, height: 800 } });
+  await choose(page, 'sex_therapist');
+  await settled(page);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(400);
+  assert.ok(await page.isVisible('#price-bar'), 'bar shows after the result scrolls away');
+  await page.focus('#sup-ind');
+  await page.waitForTimeout(400);
+  assert.equal(await page.isVisible('#price-bar'), false, 'hidden while typing');
+  await page.close();
 });
