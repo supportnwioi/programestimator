@@ -226,31 +226,35 @@ function priorQuestion(p) {
   const b = p.benchmarks;
   const pr = state.prior;
   const acadHint = pr.academicUnit === 'credits'
-    ? `Semester credits for classes about sexuality. We count 1 semester credit as 15 class hours.${pr.academic > 0 ? ` <strong data-testid="credits-out">= ${Math.round(pr.academic * 15 * 100) / 100} class hours</strong>` : ''}`
-    : 'Class hours spent on sexuality topics. If only part of a course was, enter that part.';
-  const pf = (id, key, label, hint) => `<div class="field prior-field"><label for="${id}">${label}</label>
-      <input type="number" id="${id}" data-prior="${key}" min="0" step="1" inputmode="decimal" value="${pr[key] ?? ''}" placeholder="—">
-      <span class="small muted">${hint}</span></div>`;
+    ? `1 semester credit = 15 class hours.${pr.academic > 0 ? ` <strong data-testid="credits-out">= ${Math.round(pr.academic * 15 * 100) / 100} class hours</strong>` : ''}`
+    : 'Only the part of a course spent on sexuality topics.';
+  const num = (id, key, step = '1') => `<input type="number" id="${id}" data-prior="${key}" min="0" step="${step}" inputmode="decimal" value="${pr[key] ?? ''}" placeholder="—" aria-describedby="${id}-hint">`;
+  const row = (id, label, input, hint) => `<div class="prior-row">
+        <label class="prior-label" for="${id}">${label}</label>
+        <div class="prior-input">${input}</div>
+        <span class="prior-hint small muted" id="${id}-hint">${hint}</span>
+      </div>`;
+  const units = `<div class="unit-toggle seg" role="radiogroup" aria-label="College coursework units">${[['hours', 'Class hours'], ['credits', 'Semester credits']].map(([k, l]) => `<label><input type="radio" name="academicUnit" value="${k}" ${pr.academicUnit === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>`;
+  if (pr.uncertain > 0) openState['not-sure'] = true;
   return `
   ${transferPrompt()}
   ${state.notice ? `<p class="notice small" role="status" data-testid="input-notice">${esc(state.notice)}</p>` : ''}
-  <section class="step" data-testid="quick-estimate" aria-labelledby="quick-h">
-    <h2 id="quick-h" class="step-h">Your prior coursework</h2>
-    <p class="small">Enter all that apply. Rough numbers are fine. Leave a box blank if you’re not sure yet, or enter 0 if you have none.</p>
-    <div class="prior-grid">
-      <div class="field prior-field">
-        <label for="prior-academic">College or university classes</label>
-        <div class="unit-toggle seg" role="radiogroup" aria-label="Units">${[['hours', 'Class hours'], ['credits', 'Semester credits']].map(([k, l]) => `<label><input type="radio" name="academicUnit" value="${k}" ${pr.academicUnit === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-        <input type="number" id="prior-academic" data-prior="academic" min="0" step="${pr.academicUnit === 'credits' ? '0.5' : '1'}" inputmode="decimal" value="${pr.academic ?? ''}" placeholder="—">
-        <span class="small muted">${acadHint}</span>
-      </div>
-      ${pf('prior-aasect', 'aasect', 'AASECT-approved continuing education', 'Credits count hour for hour.')}
-      ${pf('prior-other', 'other', 'Continuing education from another certifying body', 'For example APA, NCHEC or ACCME. AASECT counts these at half value: 2 credits = 1 hour.')}
-      ${pf('prior-uncertain', 'uncertain', 'Prior coursework you’re not sure about', 'Hours we’ll review with you. They aren’t counted until confirmed.')}
+  <section class="step prior-step" data-testid="quick-estimate" aria-labelledby="quick-h">
+    <div class="prior-head">
+      <h2 id="quick-h" class="step-h">Your prior coursework</h2>
+      <button type="button" class="chip-btn" data-prior-none data-testid="prior-none">I don’t have prior coursework</button>
     </div>
-    <p class="small"><button type="button" class="chip-btn" data-prior-none data-testid="prior-none">I don’t have any prior coursework</button> ${linkHtml({ url: ACADEMIC_URL }, 'AASECT degree requirements', 'small', 'academic-link')}</p>
-    <div id="savings-inline" class="savings-inline" aria-live="polite" data-testid="savings-inline">${savingsSummary('inline-')}</div>
-    ${radioGroup('sar', 'Have you attended an AASECT-approved Sexuality Attitude Reassessment (SAR)?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']], state.sar)}
+    <p class="small muted prior-intro">Rough numbers are fine. Leave a row blank if you’re not sure.</p>
+    <div class="prior-rows">
+      ${row('prior-academic', 'College or university coursework', `${num('prior-academic', 'academic', pr.academicUnit === 'credits' ? '0.5' : '1')}${units}`, acadHint)}
+      ${row('prior-aasect', 'AASECT-approved credits', num('prior-aasect', 'aasect'), 'Count hour for hour.')}
+      ${row('prior-other', 'Credits from another certifying body', num('prior-other', 'other'), 'APA, NCHEC, ACCME and similar. Count at half value.')}
+    </div>
+    ${det('not-sure', 'Not sure what counts?', `
+      <p class="small">AASECT counts college coursework and continuing education on sexuality topics. Other training, such as workshops without certifying-body credit, is reviewed case by case. Enter those hours here and we’ll review them with you. They aren’t counted until confirmed.</p>
+      <div class="prior-rows">${row('prior-uncertain', 'Coursework you’re not sure about', num('prior-uncertain', 'uncertain'), 'Hours held for review.')}</div>
+      <p class="small">${linkHtml({ url: ACADEMIC_URL }, 'AASECT degree requirements', 'small', 'academic-link')}</p>`, 'not-sure', 'expand not-sure')}
+    <div id="savings-inline" class="savings-inline" aria-live="polite" data-testid="savings-inline">${savingsSummary('')}</div>
   </section>
   ${det('by-category', 'Detailed Review (optional): hours by category and live classes', `
     <p class="small">Refines your estimate. When you enter <strong>both</strong> category totals, we use them instead of the quick totals above, so nothing is counted twice. Live class hours are part of each total.</p>
@@ -312,7 +316,6 @@ function resultBlock() {
   const src = pr.sources;
   const ed = result.tracks.core;
   // Headline: hours avoided and coursework spending avoided, against the post-program baseline.
-  const head = savingsSummary('');
   const parts = [];
   if (src?.college?.hours) parts.push(`${src.college.hours} from college classes${src.college.unit === 'credits' ? ` (${src.college.amount} semester credit${src.college.amount === 1 ? '' : 's'} × 15)` : ''}`);
   if (src?.ce?.aasectHours) parts.push(`${src.ce.aasectHours} from AASECT-approved CE`);
@@ -320,14 +323,15 @@ function resultBlock() {
   const counted = src?.total ? `<p class="small" data-testid="counted-hours"><strong>Your prior coursework counts as about ${plural(src.total, 'hour')}</strong>${parts.length > 1 ? `: ${parts.join(' + ')}` : parts.length ? ` (${parts[0]})` : ''}.${typeof state.core === 'number' && typeof state.skills === 'number' ? ' Your Detailed Review category totals are used for the estimate instead, so nothing is counted twice.' : ''}</p>` : '';
   const covers = `<p class="small" data-testid="program-covers"><strong>The 99-hour program covers 99 of the ${b.education} education hours:</strong> ${esc(ed.included.slice(0, 3).join(', ').replace(/asynchronous/g, 'self-paced'))}${ed.durationMonths ? `, over ${ed.durationMonths} months` : ''}. Its 30 live hours are skills training classes.</p>`;
   const sar = v.sar;
-  const sarRow = sar.status === 'notNeeded' ? '<td data-testid="est-sar">$0 (completed)</td>'
-    : sar.status === 'needed' ? `<td data-testid="est-sar">${esc(sar.display || 'Ask admissions')}</td>`
-      : `<td data-testid="est-sar">Possibly ${esc(sar.display || '')}</td>`;
+  const sarVal = sar.status === 'notNeeded' ? '$0 (completed)' : sar.status === 'needed' ? esc(sar.display || 'Ask admissions') : `Possibly ${esc(sar.display || '')}`;
+  const sarQ = `<fieldset class="sar-q"><legend class="small">Have you attended an AASECT-approved Sexuality Attitude Reassessment (SAR)?</legend>
+      <div class="seg">${[['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']].map(([k, l]) => `<label><input type="radio" name="sar" id="sar-${k}" value="${k}" ${state.sar === k ? 'checked' : ''}> ${l}</label>`).join('')}</div></fieldset>`;
+  const sarRow = `<th scope="row">SAR${sarQ}</th><td data-testid="est-sar">${sarVal}</td>`;
   const remRange = ps ? hrsRange(ps.remainingMin, ps.remainingMax) : c ? hrsRange(c.additionalMin, c.additionalMax) : '';
   const table = c ? `<table class="math est-table" data-testid="est-table"><tbody>
       <tr><th scope="row">Program tuition</th><td data-testid="est-tuition">${esc(c.tuitionDisplay)}</td></tr>
       <tr><th scope="row">Remaining coursework: ${remRange} at ${esc(pr.planningRate)} per hour</th><td data-testid="est-remaining">${moneyRange(c.additionalCostMin, c.additionalCostMax)}</td></tr>
-      <tr><th scope="row">SAR</th>${sarRow}</tr>
+      <tr class="sar-row">${sarRow}</tr>
       <tr class="total"><th scope="row">Estimated total</th><td data-testid="est-total">${moneyRange(c.totalMinDisplay, c.totalMaxDisplay)}${sar.status === 'optional' || sar.status === 'unanswered' ? ` <span class="small muted">+ ${esc(sar.display || '')} if you need SAR</span>` : ''}</td></tr>
     </tbody></table>
     ${sar.status === 'optional' || sar.status === 'unanswered' ? `<p class="small muted" data-testid="sar-condition">SAR: ${esc(sar.condition || '')}</p>` : ''}` : `<p data-testid="est-tuition">${esc(core.price.confirmText || 'Ask admissions')}</p>`;
@@ -338,7 +342,7 @@ function resultBlock() {
     const gap = x.priorGap === null ? 'Unknown' : plural(x.priorGap, 'hour');
     const covers = x.programUnconfirmed ? 'To be confirmed' : plural(x.programCovers ?? 0, 'hour');
     const left = x.afterProgram === null ? 'Unknown' : plural(x.afterProgram, 'hour');
-    return `<tr data-testid="live-row-${k}"><th scope="row">${esc(label)}</th><td>${x.required}</td><td>${yours}</td><td>${gap}</td><td>${covers}</td><td><strong>${left}</strong></td></tr>`;
+    return `<tr data-testid="live-row-${k}"><th scope="row">${esc(label)}</th><td data-label="Required">${x.required}</td><td data-label="Your live hours">${yours}</td><td data-label="Gap before program">${gap}</td><td data-label="Program covers">${covers}</td><td data-label="Still needed"><strong>${left}</strong></td></tr>`;
   };
   const unresolved = lv.unresolved.length ? `<div class="notice warn live-unresolved" data-testid="live-unresolved"><strong>Live classes still to arrange:</strong> ${lv.unresolved.map((u) => `${u.hours === null ? 'up to ' + u.required : u.hours} live ${u.key === 'core' ? 'Core Knowledge' : 'skills'} class hours${u.programUnconfirmed ? ' (we’re confirming whether the program includes live Core Knowledge classes)' : ''}`).join('; ')}. These may come from another provider; their cost is unknown until confirmed and isn’t in the total.</div>` : '';
   const live = `<h3 class="sub-h">Live class requirements</h3>
@@ -353,8 +357,7 @@ function resultBlock() {
   const pay = core.paymentOptions?.length || result.scholarship ? det('pay-more', 'Payment plans and scholarships', paymentOptions() || equityBlock(), 'pay-more') : '';
   const reqs = det('reqs-more', `What AASECT requires for ${esc(result.pathName)}`, requirementsGuide(pathCfg()), 'reqs-more');
   return `<section class="card result" id="result" data-testid="quick-result" aria-labelledby="result-h">
-    <h2 id="result-h" class="result-h" data-testid="result-h">What your prior coursework could save</h2>
-    <div class="savings-wide">${head}</div>
+    <h2 id="result-h" class="result-h" data-testid="result-h">Your estimate with NWIOI’s 99-hour program</h2>
     ${counted}
     ${covers}
     ${table}
@@ -552,7 +555,7 @@ function renderResult() {
     const opts = $main.querySelector('#options');
     if (opts) opts.innerHTML = optionsSection();
     const inl = $main.querySelector('#savings-inline');
-    if (inl) inl.innerHTML = savingsSummary('inline-');
+    if (inl) inl.innerHTML = savingsSummary('');
     for (const k of ['core', 'skills']) {
       const el = $main.querySelector(`[data-testid="live-issue-${k}"]`);
       if (el) el.textContent = result?.prior?.liveIssues?.find((x) => x.key === k)?.message || '';
@@ -712,7 +715,7 @@ $main.addEventListener('input', (ev) => {
       const out = $main.querySelector('[data-testid="credits-out"]');
       const txt = state.prior.academic > 0 ? `= ${Math.round(state.prior.academic * 15 * 100) / 100} class hours` : '';
       if (out) out.textContent = txt;
-      else if (txt) t.parentElement.querySelector('.small.muted')?.insertAdjacentHTML('beforeend', ` <strong data-testid="credits-out">${txt}</strong>`);
+      else if (txt) document.getElementById('prior-academic-hint')?.insertAdjacentHTML('beforeend', ` <strong data-testid="credits-out">${txt}</strong>`);
     }
     requestEstimate();
   } else if (t.dataset.sup) {
@@ -822,7 +825,7 @@ $main.addEventListener('change', (ev) => {
 });
 
 $main.addEventListener('toggle', (ev) => {
-  if (ev.target.matches?.('details.expand, details.compare, details.equity')) openState[ev.target.id] = ev.target.open;
+  if (ev.target.matches?.('details')) openState[ev.target.id] = ev.target.open;
 }, true);
 
 $main.addEventListener('click', (ev) => {

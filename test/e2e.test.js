@@ -318,7 +318,10 @@ async function prior(page, { academic, unit, aasect, other, uncertain } = {}) {
   if (academic !== undefined) await page.fill('#prior-academic', String(academic));
   if (aasect !== undefined) await page.fill('#prior-aasect', String(aasect));
   if (other !== undefined) await page.fill('#prior-other', String(other));
-  if (uncertain !== undefined) await page.fill('#prior-uncertain', String(uncertain));
+  if (uncertain !== undefined) {
+    if (!(await page.evaluate(() => document.getElementById('not-sure')?.open))) await page.click('#not-sure summary');
+    await page.fill('#prior-uncertain', String(uncertain));
+  }
 }
 async function openDetailed(page) { if (!(await page.evaluate(() => document.getElementById('by-category')?.open))) await page.click('#by-category summary'); }
 async function hours(page, k, v) { if (v === 0) await page.click(`[data-zero="${k}"]`); else await page.fill(`#${k}-num`, String(v)); }
@@ -342,7 +345,16 @@ test('v3: one question; credential cards with one-line descriptions; result dire
   assert.match(await text(page, '[data-testid="tagline"]'), /NWIOI’s 99-hour program/);
   for (const k of ['sex_therapist', 'sexuality_counselor', 'sexuality_educator']) assert.ok((await text(page, `[data-testid="summary-${k}"]`)).length > 30, k);
   await choose(page, 'sex_therapist');
-  for (const id of ['#prior-academic', '#prior-aasect', '#prior-other', '#prior-uncertain']) assert.ok(await page.isVisible(id), id);
+  for (const id of ['#prior-academic', '#prior-aasect', '#prior-other']) assert.ok(await page.isVisible(id), id);
+  assert.equal(await page.isVisible('#prior-uncertain'), false, 'uncertain coursework sits in “Not sure what counts?”');
+  await page.click('#not-sure summary');
+  assert.ok(await page.isVisible('#prior-uncertain'));
+  assert.ok(await page.isVisible('[data-testid="academic-link"]'));
+  const xs = await page.evaluate(() => ['#prior-academic', '#prior-aasect', '#prior-other'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)));
+  assert.equal(new Set(xs).size, 1, `number fields aligned: ${xs}`);
+  const pq = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { none: r('[data-testid="prior-none"]').top, first: r('#prior-academic').top, unit: r('input[name="academicUnit"]').top, inp: r('#prior-academic').top }; });
+  assert.ok(pq.none < pq.first, 'no-coursework shortcut near the top');
+  assert.ok(Math.abs(pq.unit - pq.inp) < 30, 'unit selector beside the college input');
   assert.equal(await page.isVisible('#core-num'), false, 'Detailed Review collapsed');
   // Result follows the inputs and leads with savings; no recommendation engine or side-by-side comparison.
   const order = await page.evaluate(() => ['#prior-q', '[data-testid="quick-result"]', '[data-testid="r-supervision"]'].map((s) => document.querySelector(s)?.getBoundingClientRect().top));
@@ -422,7 +434,7 @@ test('v3: blank vs zero vs none-button with a notice when values are cleared', a
   await settled(page);
   await page.click('[data-testid="prior-none"]');
   await settled(page);
-  for (const id of ['#prior-academic', '#prior-aasect', '#prior-other', '#prior-uncertain']) assert.equal(await page.inputValue(id), '0', id);
+  for (const id of ['#prior-academic', '#prior-aasect', '#prior-other', '#prior-uncertain']) assert.equal(await page.inputValue(id), '0', id); // uncertain is in the closed disclosure; value still set
   assert.match(await text(page, '[data-testid="input-notice"]'), /cleared the numbers you had entered/);
   assert.equal(await text(page, '[data-testid="save-hours"]'), '0 hours');
   await page.close();
@@ -638,12 +650,13 @@ test('v3.1: phones — savings directly below the prior coursework fields; the b
     await choose(page, 'sexuality_educator');
     await prior(page, { academic: 30, aasect: 20, other: 20 });
     await settled(page);
-    assert.ok(await page.isVisible('[data-testid="inline-save-hours"]'), `${width}: inline savings visible`);
-    assert.equal(await text(page, '[data-testid="inline-save-dollars"]'), '$0–$1,785');
-    assert.match(squash(await text(page, '[data-testid="inline-savings-range"]')), /depend on how much of your prior coursework counts toward the 51 Core Knowledge hours/);
-    assert.equal(await page.isVisible('[data-testid="save-hours"]'), false, 'not shown twice');
+    assert.ok(await page.isVisible('[data-testid="save-hours"]'), `${width}: savings visible`);
+    assert.equal(await text(page, '[data-testid="save-dollars"]'), '$0–$1,785');
+    assert.match(squash(await text(page, '[data-testid="savings-range"]')), /depend on how much of your prior coursework counts toward the 51 Core Knowledge hours/);
+    assert.equal(await page.locator('[data-testid="save-hours"]').count(), 1, 'shown once');
     const y = (sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
-    assert.ok(await y('#prior-uncertain') < await y('[data-testid="savings-inline"]'), 'below the fields');
+    assert.ok(await y('#prior-other') < await y('[data-testid="savings-inline"]'), 'below the fields');
+    assert.ok(await y('[data-testid="savings-inline"]') < await y('[data-testid="est-sar"]'), 'SAR is in the cost breakdown below');
     assert.ok(await y('[data-testid="savings-inline"]') < await y('#by-category'), 'before Detailed Review');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `${width}: no horizontal scroll`);
     // Scroll through the whole page, focusing every field: the floating bar never appears over anything.
@@ -707,4 +720,22 @@ test('v3.1: dark-mode devices — page stays light; notices and all text keep re
     assert.equal(await page.$eval('.notice.warn', (e) => getComputedStyle(e).backgroundColor), 'rgb(251, 241, 220)', 'preview notice stays light');
     await page.close();
   }
+});
+
+test('v3.2: desktop — savings directly below the inputs, SAR inside the cost breakdown, Detailed Review collapsed', async () => {
+  const page = await newPage(BASE2, { viewport: { width: 1440, height: 1000 } });
+  await choose(page, 'sexuality_counselor');
+  await prior(page, { academic: 30, aasect: 20, other: 20 });
+  await settled(page);
+  assert.equal(await page.evaluate(() => document.getElementById('by-category').open), false);
+  const y = (sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
+  assert.ok(await y('#prior-other') < await y('[data-testid="save-hours"]') && await y('[data-testid="save-hours"]') < await y('#by-category'), 'inputs → savings → Detailed Review');
+  assert.equal(await page.locator('[data-testid="est-table"] input[name="sar"]').count(), 3, 'SAR question in the breakdown');
+  await page.check('#sar-yes');
+  await settled(page);
+  assert.match(await text(page, '[data-testid="est-sar"]'), /\$0 \(completed\)/);
+  assert.equal(await page.isChecked('#sar-yes'), true, 'answer kept after the estimate refreshes');
+  await page.click('[data-testid="narrow-link"]');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'core-num');
+  await page.close();
 });
