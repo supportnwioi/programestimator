@@ -35,7 +35,7 @@ export function pathConfig(r) {
     path: r.path, name: r.pathName, credential: r.credential, version: r.version, verifiedAt: r.verifiedAt,
     sources: (r.sources || []).map((s) => ({ title: s.title, url: s.url, retrievedAt: s.retrievedAt })),
     core: { total: core.totalHours, live: core.synchronousMin },
-    skills: { total: tr.totalHours, live: tr.synchronousMin, label: tr.label.charAt(0).toUpperCase() + tr.label.slice(1) },
+    skills: { total: tr.totalHours, live: tr.synchronousMin, label: tr.label.charAt(0).toUpperCase() + tr.label.slice(1), specificMin: tr.specificMin ?? null, specificLabel: tr.specificLabel ?? null },
     credit: { semesterCreditHours: r.creditRules.academicSemesterCreditClockHours, nonAasectMultiplier: r.creditRules.nonAasectCeMultiplier },
     supervision: {
       total: sup.totalHours, individualMin: sup.individualMin, groupMax: sup.groupMax, primaryMin,

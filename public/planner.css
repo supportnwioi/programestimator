@@ -179,3 +179,16 @@ table.rows tr.save td, table.rows tr.save th { color: var(--green); }
   .summary-bar { display: none !important; }
   body.has-bar { padding-bottom: 0; }
 }
+
+/* routes side by side, review box */
+.rec-kicker { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--rule); margin: 0 0 2px; }
+.routes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.route { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.route.is-rec { border: 2px solid var(--olive); background: var(--soft); }
+.route-name { font-weight: 700; font-size: .92rem; }
+.route strong { font-size: 1.45rem; line-height: 1.2; }
+.chip { display: inline-block; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: var(--note); color: #7a5200; border-radius: 999px; padding: 1px 7px; vertical-align: 2px; }
+.review-box { border: 1px dashed var(--rule); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+.review-box ul { margin: 2px 0; padding-left: 1.1rem; }
+.toggle.verify { margin: 4px 0 4px 14px; }
+@media (max-width: 380px) { .routes { grid-template-columns: 1fr; } }

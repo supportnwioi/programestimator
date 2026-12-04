@@ -68,15 +68,51 @@ test('partially and fully completed education; live hours are part of the totals
   assert.equal(over.notes.length, 3);
 });
 
-test('academic, AASECT-approved and non-AASECT education entered together', () => {
+test('academic, AASECT-approved and non-AASECT education entered together; non-AASECT skills held for review', () => {
   const c = P('sexuality_counselor');
   const d = education(c, cfg.pricing, { mode: 'detailed', detail: { unit: 'credits', academicCore: 2, aasectCore: 20, otherCore: 20, aasectSkills: 10, otherSkills: 7 } });
-  assert.deepEqual([d.sources.academic, d.sources.aasect, d.sources.otherEntered, d.sources.otherCounted], [30, 30, 27, 13.5]);
-  assert.deepEqual([d.counted.core, d.counted.skills], [60, 13.5], '2 credits × 15 + 20 + 20 × ½; 10 + 7 × ½');
+  assert.deepEqual([d.sources.academic, d.sources.aasect, d.sources.otherCoreEntered, d.sources.otherCoreCounted, d.sources.otherSkillsPending], [30, 30, 20, 10, 7]);
+  assert.deepEqual([d.counted.core, d.counted.skills, d.pendingSkills], [60, 10, 7], 'CKA: 2 credits × 15 + 20 + 20 × ½; skills: AASECT 10 only, 7 non-AASECT held');
+  assert.ok(d.review.some((x) => x.key === 'skills-nonaasect' && /7 non-AASECT skills training hours are held for review/.test(x.text)));
   const hoursUnit = education(c, cfg.pricing, { mode: 'detailed', detail: { unit: 'hours', academicCore: 30, aasectCore: 20, otherCore: 20 } });
   assert.equal(hoursUnit.counted.core, 60);
   const sliders = education(c, cfg.pricing, { mode: 'simple', core: 5, detail: { academicCore: 80 } });
   assert.equal(sliders.counted.core, 5, 'simple mode ignores detailed entries, so nothing is counted twice');
+});
+
+test('review flags: outside skills training (stricter for live Therapist training), topics, duplicates, pathway-specific', () => {
+  const t = education(P('sex_therapist'), cfg.pricing, { core: 30, skills: 20, skillsLive: 10 });
+  const keys = t.review.map((x) => x.key);
+  assert.deepEqual(keys, ['skills-outside', 'topics', 'duplicates', 'couples']);
+  assert.match(t.review[0].text, /30 live hours must come from an academic or comprehensive sex therapy program or AASECT-approved sex therapy training/);
+  const verified = education(P('sex_therapist'), cfg.pricing, { core: 30, skills: 20, skillsVerified: true });
+  assert.ok(!verified.review.some((x) => x.key === 'skills-outside'), 'no flag once verified');
+  const c = education(P('sexuality_counselor'), cfg.pricing, { skills: 20 });
+  assert.match(c.review.find((x) => x.key === 'skills-outside').text, /30 of the 60 hours must be specifically in sexuality counseling/);
+  assert.deepEqual(education(P('sexuality_educator'), cfg.pricing, {}).review, [], 'nothing to review with no prior hours');
+});
+
+test('both routes priced side by side: Core + remaining vs à la carte, with the real difference', () => {
+  for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
+    const e = education(P(k), cfg.pricing, {});
+    assert.deepEqual([e.core.cost, e.individual.cost, e.difference], [6255, 5670, 585], `${k}: no prior coursework`);
+    assert.equal(e.individual.provisional, true, 'à la carte courses and prices are unconfirmed');
+    assert.equal(e.individual.provisionalReasons.length, 2);
+  }
+  const mid = education(P('sexuality_counselor'), cfg.pricing, { core: 60, coreLive: 15 });
+  assert.deepEqual([mid.core.after, mid.core.cost, mid.individual.cost, mid.difference], [0, 4327.2, 3402, 925.2]);
+  const none = education(P('sex_therapist'), cfg.pricing, { core: 90, coreLive: 15, skills: 60, skillsLive: 30 });
+  assert.deepEqual([none.recommendation, none.investment, none.individual.provisional], ['none', 0, false], 'no gaps: nothing to buy');
+  const confirmed = education(P('sexuality_counselor'), { ...cfg.pricing, alaCarte: { coursesConfirmed: true, liveCoursesAvailable: true } }, {});
+  assert.equal(confirmed.individual.provisional, false);
+});
+
+test('missing live hours: complete totals still leave live minimums in each category', () => {
+  for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
+    const e = education(P(k), cfg.pricing, { core: 90, skills: 60 });
+    assert.deepEqual([e.remainingCore, e.remainingSkills, e.remainingCoreLive, e.remainingSkillsLive, e.recommendation], [15, 30, 15, 30, 'individual'], k);
+    assert.equal(e.core.useful, 30, 'the Core only fills the 30 live skills hours (its Core Knowledge is self-paced)');
+  }
 });
 
 test('the full Core is suggested only when it fits the remaining needs', () => {
@@ -161,4 +197,34 @@ test('switching pathways recalculates against each pathway’s rules', () => {
   const t = run('sex_therapist', input).supervision, c = run('sexuality_counselor', input).supervision, e = run('sexuality_educator', input).supervision;
   assert.deepEqual([t.remaining, c.remaining, e.remaining], [30, 10, 5]);
   assert.deepEqual([t.remainingPrimary, c.remainingPrimary, e.remainingPrimary], [20, 0, 5], 'primary hours not entered, so Therapist and Educator still need them');
+});
+
+test('supervision: whole group sessions vs individual hours, including paid extra hours', () => {
+  const sp = P('sexuality_counselor');
+  // One flexible hour left: a $150 individual hour beats a $200 two-hour group session.
+  const one = supervision(sp, { individual: 15, group: 14, individualRate: 150, groupRate: 200, groupMode: 'session', sessionHours: 2 });
+  assert.deepEqual([one.remaining, one.remainingIndividual, one.remainingGroup, one.sessions, one.total], [1, 1, 0, null, 150]);
+  // Partial session: 3 flexible hours, 2-hour sessions at $200 vs $150/hour individual.
+  const three = supervision(sp, { individual: 15, group: 12, individualRate: 150, groupRate: 200, groupMode: 'session', sessionHours: 2 });
+  assert.deepEqual([three.remainingGroup, three.sessions, three.extraSessionHours, three.remainingIndividual, three.total], [2, 1, 0, 1, 350], '1 session + 1 individual hour ($350) beats 2 sessions ($400, with 1 extra paid hour)');
+  // When the second session is cheap enough, the extra paid hour is worth it.
+  const cheap = supervision(sp, { individual: 15, group: 12, individualRate: 150, groupRate: 120, groupMode: 'session', sessionHours: 2 });
+  assert.deepEqual([cheap.remainingGroup, cheap.sessions, cheap.extraSessionHours, cheap.remainingIndividual, cheap.total], [3, 2, 1, 0, 240]);
+});
+
+test('supervision: per-session optimizer picks the cheapest whole-session count', () => {
+  const sp = P('sexuality_counselor');
+  for (const [flex, ind, sess, len] of [[3, 150, 200, 2], [5, 175, 150, 2], [1, 150, 200, 2], [7, 100, 250, 3], [15, 175, 150, 2]]) {
+    const r = supervision(sp, { individual: 15, group: 15 - flex, individualRate: ind, groupRate: sess, groupMode: 'session', sessionHours: len });
+    let best = flex * ind;
+    for (let k = 1; k <= Math.ceil(flex / len); k++) best = Math.min(best, k * sess + Math.max(0, flex - k * len) * ind);
+    assert.equal(r.total, best, `${flex} h, $${ind}/h vs $${sess}/${len}-h session`);
+    assert.ok(r.remainingIndividual >= 0 && r.remainingGroup <= flex);
+  }
+});
+
+test('Therapist experience exception flags the primary-supervisor allocation for confirmation', () => {
+  const ex = supervision(P('sex_therapist'), { individualRate: 175, groupRate: 75, exception: true });
+  assert.deepEqual([ex.exceptionPrimaryUnconfirmed, ex.primaryMin], [true, 12.5]);
+  assert.equal(supervision(P('sex_therapist'), { individualRate: 175, groupRate: 75 }).exceptionPrimaryUnconfirmed, false);
 });

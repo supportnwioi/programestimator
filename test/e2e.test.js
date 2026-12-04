@@ -323,7 +323,7 @@ test('planner: name, message, no account or email, three pathways', async () => 
   assert.equal(await page.locator('input[type="email"], input[name*="mail" i]').count(), 0, 'no email field');
   await pick(page, 'sex_therapist');
   const body = await page.textContent('body');
-  for (const gone of ['À La Carte', 'Tier', 'payment plan', 'Equity Scholarship', '585', 'coordination', '$150', '4,500']) assert.ok(!body.includes(gone), `page shows ${gone}`);
+  for (const gone of ['À La Carte', 'Tier', 'payment plan', 'Equity Scholarship', 'coordination', 'program fee', '$150', '4,500']) assert.ok(!body.includes(gone), `page shows ${gone}`);
   await page.close();
 });
 
@@ -392,7 +392,7 @@ test('planner: supervision optional; group limits; primary supervisor; individua
   assert.equal(await val(page, 'sup-prim'), '0');
   await page.fill('[data-rate="individualRate"]', '60');
   assert.deepEqual([await val(page, 'sup-ind'), await val(page, 'sup-grp'), await val(page, 'sup-savings')], ['25', '0', '$0'], 'individual cheaper → all individual');
-  assert.match(await val(page, 'sup-explain'), /Individual supervision costs the same or less/);
+  assert.match(await val(page, 'sup-explain'), /Individual hours cost the same or less than group/);
   assert.match(await txt(page, '#sup-body'), /most economical arrangement isn’t necessarily the best professional or educational fit/);
   await page.check('[data-sup-flag="exception"]');
   assert.match(await txt(page, '#sup-body'), /10\+ years/);
@@ -513,5 +513,80 @@ test('planner: supervision sliders can’t go beyond what AASECT counts', async 
   await page.check('[data-sup-flag="exception"]');
   assert.deepEqual([await page.getAttribute('#supInd', 'max'), await page.getAttribute('#supGrp', 'max'), await page.inputValue('#supGrp-num')], ['25', '12.5', '12.5']);
   assert.match(await txt(page, '[data-testid="sup-rule"]'), /25 hours.*no more than 12\.5 group hours count/);
+  await page.close();
+});
+
+test('planner: both routes side by side with the real difference; easy-button Core; provisional à la carte; no gaps', async () => {
+  const page = await newPage(BASE2);
+  for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
+    await pick(page, k);
+    assert.deepEqual([await val(page, 'cost-core'), await val(page, 'cost-alacarte')], ['$6,255', '$5,670'], k);
+    assert.match(sq(await val(page, 'difference')), /Difference: \$585 more with the Core/);
+    assert.match(await val(page, 'rec-detail'), /structured “easy button”.*\$585 more than à la carte/);
+    assert.match(await val(page, 'provisional'), /À la carte is provisional/);
+    assert.match(await txt(page, '[data-testid="route-alacarte"]'), /Provisional/);
+  }
+  await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15); await setNum(page, 'skills', 60); await setNum(page, 'skillsLive', 30);
+  assert.equal(await val(page, 'rec'), 'No education gaps are estimated from what you entered.');
+  assert.equal(await page.locator('[data-testid="routes"]').count(), 0, 'no purchase routes when nothing is needed');
+  assert.match(await val(page, 'aasect-decides'), /NWIOI provides continuing education\. AASECT decides which hours count and awards certification\./);
+  await page.close();
+});
+
+test('planner: missing live hours, review flags and verified skills training', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sex_therapist');
+  await setNum(page, 'core', 90); await setNum(page, 'skills', 60);
+  assert.deepEqual([await val(page, 'rem-core'), await val(page, 'rem-skills')], ['15 hours', '30 hours'], 'live minimums still needed');
+  assert.match(await val(page, 'rec'), /individualized educational pathway/);
+  for (const k of ['skills-outside', 'topics', 'duplicates', 'couples']) assert.equal(await page.locator(`[data-review="${k}"]`).count(), 1, k);
+  assert.match(await txt(page, '[data-review="skills-outside"]'), /sex therapy program or AASECT-approved sex therapy training/);
+  await page.check('[data-skills-verified]');
+  assert.equal(await page.locator('[data-review="skills-outside"]').count(), 0);
+  await page.close();
+});
+
+test('planner: mixed credits — non-AASECT counts half for Core Knowledge and is held for review in skills', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_educator');
+  await page.click('#detail summary');
+  await page.fill('[data-detail="academicCore"]', '30');
+  await page.fill('[data-detail="aasectCore"]', '10');
+  await page.fill('[data-detail="otherCore"]', '20');
+  await page.fill('[data-detail="aasectSkills"]', '12');
+  await page.fill('[data-detail="otherSkills"]', '8');
+  assert.deepEqual([await page.inputValue('#core-num'), await page.inputValue('#skills-num')], ['50', '12']);
+  assert.match(await txt(page, '[data-review="skills-nonaasect"]'), /8 non-AASECT skills training hours are held for review and not counted/);
+  await page.close();
+});
+
+test('planner: supervision compares whole group sessions — one hour left, $150 individual beats a $200 session; partial session', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_counselor');
+  await page.check('[data-include-sup]');
+  await page.fill('[data-rate="individualRate"]', '150');
+  await page.check('input[name="groupMode"][value="session"]');
+  await page.fill('[data-rate="groupRate"]', '200');
+  await page.fill('[data-rate="sessionHours"]', '2');
+  await setNum(page, 'supInd', 15); await setNum(page, 'supGrp', 14);
+  assert.deepEqual([await val(page, 'sup-ind'), await val(page, 'sup-grp'), await val(page, 'sup-total')], ['1', '0', '$150']);
+  await setNum(page, 'supGrp', 12);
+  assert.deepEqual([await val(page, 'sup-ind'), sq(await val(page, 'sup-grp')), await val(page, 'sup-total')], ['1', '2 (1 session)', '$350']);
+  await page.fill('[data-rate="groupRate"]', '120');
+  assert.deepEqual([await val(page, 'sup-ind'), sq(await val(page, 'sup-grp')), await val(page, 'sup-total')], ['0', '3 (2 sessions)', '$240']);
+  assert.match(await val(page, 'sup-explain'), /whole sessions \(2 × \$120\) including 1 hour you’d pay for but not need/);
+  await page.close();
+});
+
+test('planner: Therapist exception flags the primary-supervisor allocation; SAR stays separate', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sex_therapist');
+  await page.check('[data-include-sup]');
+  await page.check('[data-sup-flag="exception"]');
+  assert.match(await val(page, 'exception-primary'), /To confirm with AASECT: how the 20 primary-supervisor hours apply under the experience exception\. We’ve assumed 12\.5/);
+  const before = await val(page, 'sup-total');
+  await page.check('[data-sar-done]');
+  assert.equal(await val(page, 'sup-total'), before, 'SAR doesn’t change supervision');
+  assert.equal(await val(page, 'sum-sar'), '$0');
   await page.close();
 });

@@ -19,8 +19,11 @@ function remainingIn(total, liveMin, have, haveLive) {
 /**
  * Education.
  * input.mode 'simple': core, coreLive, skills, skillsLive (hours, from sliders).
- * input.mode 'detailed': hours by source and category; AASECT counts academic coursework 1:1
- *   (semester credits × 15), AASECT-approved CE 1:1 and CE from other certifying bodies at half value.
+ * input.mode 'detailed': hours by source and category. For Core Knowledge, AASECT counts academic
+ *   coursework 1:1 (semester credits × 15), AASECT-approved CE 1:1 and CE from other certifying bodies at
+ *   half value. AASECT states no half-value rule for skills training, so non-AASECT skills hours are held
+ *   for review and not counted.
+ * Skills training from outside providers is flagged for review unless the student marks it verified.
  * Live hours are always entered directly and can't exceed their category.
  */
 export function education(path, pricing, input = {}) {
@@ -33,12 +36,13 @@ export function education(path, pricing, input = {}) {
     const half = path.credit.nonAasectMultiplier;
     const part = (a, b, c) => round2(hours(a) * perCredit + hours(b) + hours(c) * half);
     enteredCore = part(d.academicCore, d.aasectCore, d.otherCore);
-    enteredSkills = part(d.academicSkills, d.aasectSkills, d.otherSkills);
+    enteredSkills = round2(hours(d.academicSkills) * perCredit + hours(d.aasectSkills));
     sources = {
       academic: round2((hours(d.academicCore) + hours(d.academicSkills)) * perCredit),
       aasect: round2(hours(d.aasectCore) + hours(d.aasectSkills)),
-      otherEntered: round2(hours(d.otherCore) + hours(d.otherSkills)),
-      otherCounted: round2((hours(d.otherCore) + hours(d.otherSkills)) * half),
+      otherCoreEntered: hours(d.otherCore),
+      otherCoreCounted: round2(hours(d.otherCore) * half),
+      otherSkillsPending: hours(d.otherSkills),
     };
   } else {
     enteredCore = hours(input.core);
@@ -51,6 +55,17 @@ export function education(path, pricing, input = {}) {
   const coreLive = Math.min(rawCoreLive, core), skillsLive = Math.min(rawSkillsLive, skills);
   if (rawCoreLive > core) notes.push(`Live Core Knowledge hours are part of your Core Knowledge total, so we counted ${coreLive}, not ${rawCoreLive}.`);
   if (rawSkillsLive > skills) notes.push(`Live skills training hours are part of your skills training total, so we counted ${skillsLive}, not ${rawSkillsLive}.`);
+
+  // Items AASECT reviewers decide; shown when they apply to what the student entered.
+  const review = [];
+  const pendingSkills = sources?.otherSkillsPending || 0;
+  if (pendingSkills) review.push({ key: 'skills-nonaasect', text: `${round2(pendingSkills)} non-AASECT skills training hours are held for review and not counted. AASECT’s half-value rule applies to Core Knowledge; it doesn’t say how other skills training counts.` });
+  if (skills > 0 && !input.skillsVerified) review.push({ key: 'skills-outside', text: path.path === 'sex_therapist'
+    ? 'Skills training from other providers needs review. It must teach sex therapy techniques, and the 30 live hours must come from an academic or comprehensive sex therapy program or AASECT-approved sex therapy training.'
+    : `Skills training from other providers needs review. At least ${path.skills.specificMin || 30} of the 60 hours must be specifically in ${path.skills.specificLabel || 'your pathway'}, and 30 must be live.` });
+  if (core > 0) review.push({ key: 'topics', text: 'Topic coverage: at least 3 hours in each of the 17 Core Knowledge Areas, no more than 20 counted in any one area, and CKAs G, H, K and L must be current.' });
+  if (core > 0 && skills > 0) review.push({ key: 'duplicates', text: 'Possible duplicate hours: the same hour can’t count toward both Core Knowledge and skills training.' });
+  if (path.path === 'sex_therapist' && skills > 0) review.push({ key: 'couples', text: 'Without documented graduate or postgraduate couples counseling training, 16 hours of couples counseling training are needed within the 60 skills hours.' });
 
   const remCore = remainingIn(C.total, C.live, core, coreLive);
   const remSkills = remainingIn(S.total, S.live, skills, skillsLive);
@@ -69,6 +84,11 @@ export function education(path, pricing, input = {}) {
   const coreCost = round2(pricing.core.tuitionWithTax + after * rate);
   const individualCost = round2(remaining * rate);
   const coreFit = remaining > 0 && useful >= pricing.core.fitMinUsefulCeus;
+  // À la carte is provisional while NWIOI hasn't confirmed which individual courses (and live courses) are offered.
+  const ac = pricing.alaCarte || {};
+  const provisionalReasons = [];
+  if (remaining > 0 && !ac.coursesConfirmed) provisionalReasons.push('the individual courses you’d need and their prices aren’t confirmed yet');
+  if (remCoreLive + remSkillsLive > 0 && !ac.liveCoursesAvailable) provisionalReasons.push('NWIOI doesn’t currently offer live hours as individual courses, so they may come from another provider');
 
   return {
     entered: { core: enteredCore, skills: enteredSkills, coreLive: rawCoreLive, skillsLive: rawSkillsLive },
@@ -82,7 +102,9 @@ export function education(path, pricing, input = {}) {
     baseline: round2(required * rate),
     rate,
     core: { useful, wasted: round2(pricing.core.ceus - useful), after, cost: coreCost, remainingCoreAfter: remCoreAfter, remainingSkillsAfter: remSkillsAfter },
-    individual: { cost: individualCost },
+    individual: { cost: individualCost, provisional: provisionalReasons.length > 0, provisionalReasons },
+    difference: round2(coreCost - individualCost),
+    pendingSkills, review,
     recommendation: coreFit ? 'core' : remaining > 0 ? 'individual' : 'none',
     investment: coreFit ? coreCost : individualCost,
     notes,
@@ -114,10 +136,26 @@ export function supervision(path, input = {}) {
   const remaining = round2(Math.max(remTotal, mustBeIndividual));
   const flexible = round2(remaining - mustBeIndividual);
   const groupRoom = round2(R.groupMax - groupCounted);
-  const groupCheaper = groupHourly > 0 && groupHourly < indRate;
-  const g = groupCheaper ? Math.min(flexible, groupRoom) : 0;
+  // Choose how many group hours to use (never more than the flexible hours or the group cap), comparing
+  // the real cost: whole sessions are paid in full, including any extra hours they contain.
+  const maxGroup = Math.min(flexible, groupRoom);
+  let best = { g: 0, sessions: 0, cost: round2(flexible * indRate) };
+  if (groupRate > 0 && maxGroup > 0) {
+    if (perSession) {
+      const maxSessions = Math.ceil(round2(maxGroup / sessionHours));
+      for (let k = 1; k <= maxSessions; k++) {
+        const g = Math.min(k * sessionHours, maxGroup);
+        const cost = round2(k * groupRate + (flexible - g) * indRate);
+        if (cost < best.cost) best = { g, sessions: k, cost };
+      }
+    } else if (groupRate < indRate) {
+      best = { g: maxGroup, sessions: null, cost: round2(maxGroup * groupRate + (flexible - maxGroup) * indRate) };
+    }
+  }
+  const g = round2(best.g);
+  const groupCheaper = g > 0;
   const i = round2(mustBeIndividual + flexible - g);
-  const sessions = perSession && g > 0 ? Math.ceil(round2(g / sessionHours)) : null;
+  const sessions = perSession && g > 0 ? best.sessions : null;
   const groupCost = round2(perSession ? (sessions || 0) * groupRate : g * groupRate);
   const individualCost = round2(i * indRate);
   let total = round2(individualCost + groupCost);
@@ -132,10 +170,11 @@ export function supervision(path, input = {}) {
 
   return {
     required: R.total, individualMin: R.individualMin, groupMax: R.groupMax, primaryMin, minMonths: R.minMonths ?? base.minMonths, maxPerMonth: base.maxPerMonth ?? null,
-    exceptionApplied: useException,
+    exceptionApplied: useException, exceptionPrimaryUnconfirmed: useException && primaryMin > 0,
     completed: { individual: I0, group: G0, groupCounted, groupExcess, primary: P0 },
     remaining, remainingIndividual: usingArrangement ? arr.individualHours : i, remainingGroup: usingArrangement ? arr.groupHours : round2(g),
     remainingPrimary: remPrimary,
+    mustBeIndividual: round2(mustBeIndividual), sessionRate: perSession ? groupRate : null,
     groupCheaper, groupHourly: round2(groupHourly), sessions, extraSessionHours: sessions ? round2(sessions * sessionHours - g) : 0,
     individualCost: usingArrangement ? null : individualCost, groupCost: usingArrangement ? null : groupCost,
     total, allIndividual, savings,

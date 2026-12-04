@@ -94,6 +94,7 @@ function educationSection(p) {
       ${slider('core', 'core', 'Core Knowledge Areas (CKA)', p.core.total, e.core, simple ? '' : 'Calculated from your detailed entry below.')}
       ${slider('coreLive', 'coreLive', 'Of those, live hours', p.core.total, e.coreLive, 'In person or live online.', 1, `${p.core.live} needed`)}
       ${slider('skills', 'skills', esc(p.skills.label), p.skills.total, e.skills, simple ? '' : 'Calculated from your detailed entry below.')}
+      <label class="toggle small verify"><input type="checkbox" data-skills-verified ${e.skillsVerified ? 'checked' : ''}> My skills training has been verified as eligible for this pathway</label>
       ${slider('skillsLive', 'skillsLive', 'Of those, live hours', p.skills.total, e.skillsLive, 'In person or live online.', 1, `${p.skills.live} needed`)}
     </div>
     ${det('detail', 'Enter by source instead (optional)', detailEntry(p), 'detail')}
@@ -120,7 +121,7 @@ function detailEntry(p) {
     <div class="table-wrap"><table class="detail-table"><thead><tr><th scope="col"><span class="sr-only">Source</span></th><th scope="col">Core Knowledge</th><th scope="col">Skills training</th></tr></thead><tbody>
       ${row('academic', 'Academic or graduate coursework', d.unit === 'credits' ? ' · 1 credit = 15 hours' : ' · hour for hour')}
       ${row('aasect', 'AASECT-approved CE', ' · hour for hour')}
-      ${row('other', 'Non-AASECT CE', ' · half value')}
+      ${row('other', 'Non-AASECT CE', ' · Core Knowledge at half value; skills held for review')}
     </tbody></table></div>
     <p class="small"><button type="button" class="link-btn" id="use-sliders" data-mode="simple" ${state.edu.mode === 'detailed' ? '' : 'hidden'}>Use the sliders instead</button></p>`;
 }
@@ -193,29 +194,52 @@ function update() {
   setLiveMax('coreLive', e.counted.core); setLiveMax('skillsLive', e.counted.skills);
 
   const pct = (n) => (e.required ? (n / e.required) * 100 : 0);
-  const msg = e.recommendation === 'core'
-    ? '<p class="rec-msg" data-testid="rec">Our 99-CEU Core may be a good fit for your remaining educational needs.</p>'
-    : `<p class="rec-msg" data-testid="rec">You may not need a full certification education program. Based on your previous training, an individualized educational pathway may save you both time and money.</p>`;
+  // One recommendation, with both routes priced side by side.
+  const diff = e.difference, prov = e.individual.provisional;
+  let msg;
+  if (e.recommendation === 'none') {
+    msg = '<p class="rec-msg" data-testid="rec">No education gaps are estimated from what you entered.</p><p class="small" data-testid="rec-detail">You may not need to buy more coursework. Have your transcripts and certificates reviewed to confirm what counts.</p>';
+  } else if (e.recommendation === 'core') {
+    msg = `<p class="rec-kicker">Recommended</p><p class="rec-msg" data-testid="rec">Our 99-CEU Core may be a good fit for your remaining educational needs.</p>
+      <p class="small" data-testid="rec-detail">It’s the structured “easy button”: one enrollment covering 99 CEUs, including 30 live hours, instead of finding and scheduling individual courses. ${diff > 0 ? `At current estimates it costs ${money(diff)} more than à la carte.` : diff < 0 ? `At current estimates it costs ${money(-diff)} less than à la carte.` : 'At current estimates it costs the same as à la carte.'}</p>`;
+  } else {
+    msg = `<p class="rec-kicker">Recommended</p><p class="rec-msg" data-testid="rec">You may not need a full certification education program. Based on your previous training, an individualized educational pathway may save you both time and money.</p>
+      <p class="small" data-testid="rec-detail">À la carte: take only the courses you still need.${diff > 0 ? ` At current estimates that’s ${money(diff)} less than the Core.` : ''}</p>`;
+  }
+  const routes = e.remaining > 0 ? `<div class="routes" data-testid="routes">
+      <div class="route ${e.recommendation === 'core' ? 'is-rec' : ''}" data-testid="route-core">
+        <span class="route-name">99-CEU Core</span><strong data-testid="cost-core">${money(e.core.cost)}</strong>
+        <span class="small muted">${money(cfg.pricing.core.tuitionWithTax)} tuition including tax${e.core.after ? ` + ${h(e.core.after)} still needed after the Core at ${money(e.rate)}` : ''}</span>
+      </div>
+      <div class="route ${e.recommendation === 'individual' ? 'is-rec' : ''}" data-testid="route-alacarte">
+        <span class="route-name">À la carte${prov ? ' <span class="chip">Provisional</span>' : ''}</span><strong data-testid="cost-alacarte">${money(e.individual.cost)}</strong>
+        <span class="small muted">${h(e.remaining)} at ${money(e.rate)} per CEU including tax</span>
+      </div>
+    </div>
+    <p class="small" data-testid="difference">${diff === 0 ? 'Both routes cost the same.' : `Difference: <strong>${money(Math.abs(diff))}</strong> ${diff > 0 ? 'more with the Core' : 'less with the Core'}.`}</p>
+    ${prov ? `<p class="small muted" data-testid="provisional">À la carte is provisional: ${esc(e.individual.provisionalReasons.join('; '))}.</p>` : ''}` : '';
+  const reviewBox = e.review.length ? `<div class="review-box" data-testid="review"><p class="small"><strong>For review</strong> (AASECT decides):</p><ul class="small">${e.review.map((x) => `<li data-review="${x.key}">${esc(x.text)}</li>`).join('')}</ul></div>` : '';
   $app.querySelector('#edu-results').innerHTML = `
     <div class="edu-progress">
       <div class="pbar-label"><span><strong>${h(e.eligible)}</strong> potentially complete</span><span><strong>${h(e.remaining)}</strong> remaining of ${e.required}</span></div>
       ${bar([{ v: pct(e.eligible), cls: 'done' }, { v: pct(e.remaining), cls: 'todo' }], `${e.eligible} of ${e.required} education hours potentially complete`)}
     </div>
     <div class="tiles">
-      <div class="tile"><span class="tile-l">Core Knowledge remaining</span><strong data-testid="rem-core">${h(e.remainingCore)}</strong></div>
-      <div class="tile"><span class="tile-l">Skills training remaining</span><strong data-testid="rem-skills">${h(e.remainingSkills)}</strong></div>
+      <div class="tile"><span class="tile-l">Core Knowledge remaining</span><strong data-testid="rem-core">${h(e.remainingCore)}</strong><span class="small muted">${e.remainingCoreLive} live</span></div>
+      <div class="tile"><span class="tile-l">Skills training remaining</span><strong data-testid="rem-skills">${h(e.remainingSkills)}</strong><span class="small muted">${e.remainingSkillsLive} live</span></div>
       <div class="tile"><span class="tile-l">Live hours remaining</span><strong data-testid="rem-live">${h(e.remainingLive)}</strong><span class="small muted">${e.remainingCoreLive} CKA · ${e.remainingSkillsLive} skills</span></div>
       <div class="tile save"><span class="tile-l">Potential savings</span><strong data-testid="edu-savings">${money(e.savings)}</strong><span class="small">replacement value</span></div>
     </div>
     ${e.notes.map((n) => `<p class="small note" data-testid="edu-note">${esc(n)}</p>`).join('')}
-    <div class="rec">${msg}
-      <p class="small" data-testid="edu-investment">Estimated remaining education: <strong>${money(e.investment)}</strong> ${e.recommendation === 'core' ? `with the 99-CEU Core` : e.remaining ? `for ${h(e.remaining)} at ${money(e.rate)} per CEU` : ''}</p>
-    </div>
+    <div class="rec">${msg}</div>
+    ${routes}
+    ${reviewBox}
+    <p class="small muted" data-testid="aasect-decides">NWIOI provides continuing education. AASECT decides which hours count and awards certification.</p>
     ${det('edu-math', 'How we estimated this', `<ul class="small">
       <li><strong>Potential savings</strong> are the estimated replacement value of your previous education: ${h(e.eligible)} × ${money(e.rate)} per CEU (NWIOI’s rate including 8% education sales tax), compared with completing all ${e.required} hours. Acceptance of prior education isn’t guaranteed.</li>
-      <li><strong>Individualized pathway:</strong> ${h(e.remaining)} × ${money(e.rate)} = ${money(e.individual.cost)}.</li>
-      <li><strong>With the 99-CEU Core</strong> (30 live hours, 69 self-paced; ${money(cfg.pricing.core.tuitionWithTax)} including tax): ${e.core.useful} of its 99 CEUs would fill requirements you still have${e.core.after ? `, plus ${h(e.core.after)} more at ${money(e.rate)}` : ''} = ${money(e.core.cost)}.</li>
-      <li>We suggest the Core when at least ${cfg.pricing.core.fitMinUsefulCeus} of its 99 CEUs would fill requirements you still have, including its live skills training.</li>
+      <li><strong>À la carte:</strong> ${h(e.remaining)} × ${money(e.rate)} = ${money(e.individual.cost)}.</li>
+      <li><strong>99-CEU Core</strong> (30 live hours, 69 self-paced; ${money(cfg.pricing.core.tuitionWithTax)} including tax): ${e.core.useful} of its 99 CEUs would fill requirements you still have${e.core.after ? `, plus ${h(e.core.after)} still needed after it at ${money(e.rate)}` : ''} = ${money(e.core.cost)}.</li>
+      <li>We recommend the Core when at least ${cfg.pricing.core.fitMinUsefulCeus} of its 99 CEUs would fill requirements you still have, including its live skills training.</li>
     </ul>`)}`;
 
   // Supervision
@@ -228,13 +252,14 @@ function update() {
       <ul class="legend small"><li><i class="done"></i>Completed individual ${s.completed.individual}</li><li><i class="done2"></i>Completed group ${s.completed.groupCounted}${s.completed.groupExcess ? ` (${s.completed.groupExcess} over the group limit)` : ''}</li><li><i class="todo"></i>Remaining individual ${s.remainingIndividual}</li><li><i class="todo2"></i>Remaining group ${s.remainingGroup}</li></ul>
       <table class="rows"><tbody>
         <tr><th scope="row">Remaining individual hours</th><td data-testid="sup-ind">${round2(s.remainingIndividual)}</td></tr>
-        <tr><th scope="row">Remaining group hours</th><td data-testid="sup-grp">${round2(s.remainingGroup)}${s.sessions ? ` <span class="small muted">(${s.sessions} sessions)</span>` : ''}</td></tr>
+        <tr><th scope="row">Remaining group hours</th><td data-testid="sup-grp">${round2(s.remainingGroup)}${s.sessions ? ` <span class="small muted">(${s.sessions} session${s.sessions === 1 ? '' : 's'})</span>` : ''}</td></tr>
         ${s.primaryMin ? `<tr><th scope="row">Still needed with your primary supervisor</th><td data-testid="sup-prim">${round2(s.remainingPrimary)}</td></tr>` : ''}
         ${s.usingArrangement ? '' : `<tr><th scope="row">Individual supervision cost</th><td>${money(s.individualCost)}</td></tr><tr><th scope="row">Group supervision cost</th><td>${money(s.groupCost)}</td></tr>`}
         <tr class="total"><th scope="row">Total estimated supervision</th><td data-testid="sup-total">${money(s.total)}</td></tr>
         <tr class="save"><th scope="row">Savings vs. all individual (${money(s.allIndividual)})</th><td data-testid="sup-savings">${money(s.savings)}</td></tr>
       </tbody></table>
-      <p class="small muted" data-testid="sup-explain">${s.remaining === 0 ? 'Your completed hours may already meet the supervision requirement.' : s.usingArrangement ? 'Using NWIOI’s Sexuality Educator arrangement.' : s.groupCheaper ? `Group hours are used where AASECT allows, because they cost less per hour (${money(s.groupHourly)}) than individual supervision.` : 'Individual supervision costs the same or less per hour at these rates, so we recommend individual hours.'}${s.monthsAtMax ? ` At ${sp.maxPerMonth} hours a month, the remaining hours take at least ${s.monthsAtMax} months; the overall ${s.minMonths}-month minimum still applies.` : ` AASECT requires at least ${s.minMonths} months of supervision in total.`}${s.exceptionApplied ? ' The experience exception needs an endorsement and confirmation with AASECT.' : ''}</p>`;
+      <p class="small muted" data-testid="sup-explain">${s.remaining === 0 ? 'Your completed hours may already meet the supervision requirement.' : s.usingArrangement ? 'Using NWIOI’s Sexuality Educator arrangement.' : s.groupCheaper ? `Group hours are used where AASECT allows because they cost less${s.sessions ? `, counting whole sessions (${s.sessions} × ${money(s.sessionRate)})${s.extraSessionHours ? ` including ${h(s.extraSessionHours)} you’d pay for but not need` : ''}` : ` per hour (${money(s.groupHourly)})`}.` : s.remainingIndividual > s.mustBeIndividual ? 'Individual hours cost the same or less than group at these rates (counting whole group sessions), so we recommend individual hours.' : 'The remaining hours must be individual supervision.'}${s.monthsAtMax ? ` At ${sp.maxPerMonth} hours a month, the remaining hours take at least ${s.monthsAtMax} months; the overall ${s.minMonths}-month minimum still applies.` : ` AASECT requires at least ${s.minMonths} months of supervision in total.`}${s.exceptionApplied ? ' The experience exception needs an endorsement of clinical skill history and confirmation with AASECT.' : ''}</p>
+      ${s.exceptionPrimaryUnconfirmed ? `<p class="small note" data-testid="exception-primary">To confirm with AASECT: how the ${p.supervision.primaryMin} primary-supervisor hours apply under the experience exception. We’ve assumed ${s.primaryMin}.</p>` : ''}`;
     const ar = $app.querySelector('#arrangement');
     if (ar) {
       const a = cfg.supervision.educatorArrangement;
@@ -327,6 +352,7 @@ $app.addEventListener('change', (ev) => {
   } else if (t.name === 'unit') { state.edu.detail.unit = t.value; update(); }
   else if (t.name === 'groupMode') { state.sup.groupMode = t.value; rerenderSection('sup-h', supervisionSection(P())); }
   else if ('includeSup' in t.dataset) { state.includeSup = t.checked; $app.querySelector('#sup-body').hidden = !t.checked; update(); }
+  else if ('skillsVerified' in t.dataset) { state.edu.skillsVerified = t.checked; update(); }
   else if (t.dataset.supFlag) { state.sup[t.dataset.supFlag] = t.checked; rerenderSection('sup-h', supervisionSection(P())); $app.querySelector('[data-sup-flag]')?.focus(); }
   else if ('arrangement' in t.dataset) { state.sup.useArrangement = t.checked; update(); }
   else if ('sarDone' in t.dataset) { state.sar.done = t.checked; $app.querySelector('#sar-cost').hidden = t.checked; update(); }

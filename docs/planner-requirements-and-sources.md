@@ -26,11 +26,11 @@ The rulesets are in `config/rulesets/`, and snapshots of the page text are in `c
 | SAR | 14 h, AASECT-approved | 14 h | 14 h |
 
 Credit rules, the same for all three pathways:
-- Academic coursework counts 1:1 (one semester credit = 15 hours).
-- AASECT-approved CE counts 1:1.
-- CE from other certifying bodies counts at half value.
-- Core Knowledge and skills hours are counted separately.
-- Live hours are part of each category total, never added to it.
+- Core Knowledge and pathway-specific skills training are tracked separately. Each has its own live minimum: 15 for Core Knowledge, 30 for skills. Live hours are part of each total, never added to it.
+- Core Knowledge: academic coursework counts 1:1 (one semester credit = 15 hours), AASECT-approved CE counts 1:1, and CE from other certifying bodies counts at half value. AASECT states the half-value rule in its Core Knowledge section.
+- Skills training: academic and AASECT-approved hours are counted. Non-AASECT skills hours are **held for review and not counted**, because AASECT doesn't say how they apply. Any skills training from outside providers is flagged for review unless the student marks it verified. The Therapist flag is stricter: the 30 live hours must come from an academic or comprehensive sex therapy program, or AASECT-approved sex therapy training.
+- Review flags appear as they apply: topic coverage across the 17 CKAs, possible duplicate hours between Core Knowledge and skills, pathway-specific requirements (30 specific hours for Counselor and Educator, 16 couples counseling hours for Therapists).
+- The page says plainly: NWIOI provides continuing education; AASECT decides which hours count and awards certification.
 
 ## Requirements that need individual review (not automated)
 
@@ -50,8 +50,16 @@ Credit rules, the same for all three pathways:
 - Education: $35 per CEU + 8% education sales tax = **$37.80 per CEU**.
 - The 99-CEU Core costs **$4,327.20** including tax: 30 live hours and 69 self-paced hours. No internal fees are shown or sent to the browser.
 - The Core's assumed coverage, to be confirmed by NWIOI: 39 Core Knowledge hours (self-paced, none live) and 60 skills hours (30 live).
-- The Core is suggested only when at least **75 of its 99 CEUs** would fill requirements the student still has. Otherwise the planner shows the individualized-pathway message.
+- Both routes are priced side by side:
+  - **Core:** $4,327.20 plus any hours still needed after it, at $37.80.
+  - **À la carte:** the remaining hours at $37.80.
+  - The planner shows the actual difference. With no prior coursework that's $6,255 vs $5,670, a $585 difference.
+- À la carte is labeled **provisional** while `pricing.alaCarte.coursesConfirmed` is false, and whenever live hours are needed that NWIOI doesn't sell individually (`liveCoursesAvailable`: false).
+- One recommendation. The Core (described as the structured "easy button") is recommended when at least **75 of its 99 CEUs** would fill requirements the student still has; otherwise à la carte is. With no gaps, the planner says so and recommends no purchase.
 - Savings from previous education = potentially eligible hours × $37.80, labeled as the estimated replacement value.
-- Supervision: the default rates ($175 individual, $75 group per hour) are planning assumptions the student can edit. The optimizer uses group hours only where AASECT allows them and only when they cost less per hour. Savings are compared with doing all remaining supervision individually.
+- Supervision: the default rates ($175 individual, $75 group per hour) are planning assumptions the student can edit. The optimizer always keeps individual and primary-supervisor minimums and the group cap.
+  - With per-session group pricing, it compares whole sessions, which are paid in full including any extra hours, against individual hours, and picks the cheapest number of sessions. For example, with 1 flexible hour left, a $150 individual hour beats a $200 two-hour session.
+  - Savings are compared with doing all remaining supervision individually.
+  - Under the Therapist experience exception, the planner shows that the primary-supervisor allocation (assumed 12.5 hours) needs confirmation with AASECT.
 - Sexuality Educator arrangement: 5 individual + 20 group hours (ten 2-hour sessions), $2,250. It's offered as a full arrangement only when the student has no completed supervision.
 - SAR: $650 default planning budget, editable; $0 when completed.
