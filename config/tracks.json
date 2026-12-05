@@ -1,10 +1,10 @@
 {
   "_about": "NWIOI track catalog. Sexuality Educator: comprehensive Core Program (99 education hours + 25 supervision hours + SAR). Sexuality Counselor and Sex Therapist: Education Core (99 education hours only); additional CEUs, SAR and supervision separate. À La Carte: individual courses (and SAR). Supervision is never priced in the estimator.",
-  "version": "2026-12-04-education-core",
+  "version": "2026-12-04-v2-preview",
   "tierNames": {
-    "core": "Core Program",
-    "alaCarte": "À La Carte",
-    "educationCore": "Education Core"
+    "core": "Core Education Program",
+    "alaCarte": "Individual CE Courses",
+    "educationCore": "Core Education Program"
   },
   "recommendation": {
     "modularWhenPriorSupervisionShareAtLeast": 0.2,
@@ -70,8 +70,19 @@
         },
         "links": {
           "courses": ""
-        }
-      }
+        },
+        "liveSkillsAvailable": false,
+        "_liveNote": "Assumption for the preview: individual NWIOI CE courses do not currently include live (synchronous) skills training hours. Set true once live individual courses are offered."
+      },
+      "trackInfo": {
+        "summary": "For licensed clinicians who provide psychotherapy and want to treat sexual concerns.",
+        "degree": "Advanced clinical degree with psychotherapy training",
+        "focus": "Sex therapy skills",
+        "supervisorTypes": [
+          "AASECT Certified Sex Therapist Supervisor"
+        ]
+      },
+      "supervisionInquiry": true
     },
     "sexuality_counselor": {
       "skillsExample": "For example, a training on counseling clients about sexual concerns or working with specific populations.",
@@ -121,38 +132,43 @@
         },
         "links": {
           "courses": ""
-        }
-      }
+        },
+        "liveSkillsAvailable": false,
+        "_liveNote": "Assumption for the preview: individual NWIOI CE courses do not currently include live (synchronous) skills training hours. Set true once live individual courses are offered."
+      },
+      "trackInfo": {
+        "summary": "For helping professionals who counsel clients about sexual concerns without providing psychotherapy.",
+        "degree": "Bachelor’s degree or higher (not for licensed psychotherapists)",
+        "focus": "Sexuality counseling skills",
+        "supervisorTypes": [
+          "AASECT Certified Sexuality Counselor Supervisor",
+          "AASECT Certified Sex Therapist Supervisor"
+        ]
+      },
+      "supervisionInquiry": true
     },
     "sexuality_educator": {
       "skillsExample": "For example, a training on designing a sexuality education curriculum or facilitating groups.",
       "core": {
         "status": "approved",
-        "tuition": 6950,
+        "tuition": 3915,
         "ceus": 99,
-        "includesSar": true,
+        "includesSar": false,
         "curriculumMapping": {
           "core": 39,
           "skills": 60,
           "status": "confirmed",
           "live": {
-            "core": null,
+            "core": 0,
             "skills": 30
           },
-          "_note": "39 Core Knowledge CEUs + 30 asynchronous and 30 live Skills Training CEUs. Set live.core once it is confirmed how many of the 39 Core Knowledge hours are live."
-        },
-        "supervision": {
-          "individualHours": 5,
-          "groupHours": 20,
-          "groupSessions": 10,
-          "groupSessionHours": 2,
-          "description": "Five individual hours with your primary supervisor and 20 group hours in ten two-hour sessions",
-          "_arrangement": "Kristen places NWIOI Sexuality Educator Core students in her existing supervision groups: five one-hour individual sessions and ten two-hour group sessions (confirmed 2026-11-20)."
+          "_note": "Educator: 39 asynchronous Core Knowledge hours (0 live), 30 asynchronous + 30 live Educator Skills hours (six monthly five-hour workshops)."
         },
         "minMonths": 9,
-        "lead": "Design and deliver a sexuality education program with feedback from an AASECT Certified Sexuality Educator Supervisor.",
+        "lead": null,
         "highlights": [
-          "Live intensives plus self-paced coursework",
+          "Nine months",
+          "Six monthly five-hour live workshops",
           "Faculty mentorship throughout"
         ],
         "links": {
@@ -163,10 +179,24 @@
         "education": {
           "coreKnowledge": 39,
           "skillsAsync": 30,
-          "skillsLive": 30
+          "skillsLive": 30,
+          "coreKnowledgeAsync": 39
         },
-        "kind": "comprehensive",
-        "includesSupervision": true
+        "kind": "education",
+        "includesSupervision": false,
+        "_tuitionNote": "Provisional Educator tuition for the preview. Change here (or Admin → Tracks & tuition) to compare pricing; the preview also accepts ?educatorTuition=NNNN.",
+        "durationMonths": 9,
+        "workshops": {
+          "count": 6,
+          "hours": 5,
+          "cadence": "monthly"
+        },
+        "internal": {
+          "liveInstructorRatePerHour": 150,
+          "liveInstructionCostPerCohort": 4500,
+          "_note": "Internal only. Never sent to the browser."
+        },
+        "supervisionNote": "Supervision is an AASECT requirement, not a required NWIOI purchase. You can explore NWIOI’s optional supervision offering or work with an independent eligible supervisor who fits your goals and learning style."
       },
       "alaCarte": {
         "ceuRate": {
@@ -179,7 +209,33 @@
         },
         "links": {
           "courses": ""
-        }
+        },
+        "liveSkillsAvailable": false,
+        "_liveNote": "Assumption for the preview: individual NWIOI CE courses do not currently include live (synchronous) skills training hours. Set true once live individual courses are offered."
+      },
+      "supervisionOffering": {
+        "status": "approved",
+        "individualHours": 5,
+        "groupHours": 20,
+        "groupSessionHours": 2,
+        "groupSessions": 10,
+        "total": 2250,
+        "description": "Five individual supervision hours and twenty group supervision hours in ten two-hour sessions, with an AASECT Certified Sexuality Educator Supervisor.",
+        "internal": {
+          "individualRatePerHour": 150,
+          "groupRatePerSessionPerStudent": 150,
+          "_note": "Internal only. Never displayed or sent to the browser."
+        },
+        "discountsApply": false,
+        "_arrangement": "Kristen places NWIOI Sexuality Educator Core students in her existing supervision groups: five one-hour individual sessions and ten two-hour group sessions (confirmed 2026-11-20)."
+      },
+      "trackInfo": {
+        "summary": "For teachers, trainers and community educators who design and deliver sexuality education.",
+        "degree": "Bachelor’s degree or higher",
+        "focus": "Sexuality education skills",
+        "supervisorTypes": [
+          "AASECT Certified Sexuality Educator Supervisor"
+        ]
       }
     }
   },
@@ -210,7 +266,7 @@
         "months": 18
       }
     ],
-    "_note": "Applies to Core Program tuition only. Total = tuition x (1 - discount), rounded to the cent. Monthly = total / months rounded to the cent; the final payment is adjusted so the payments add up to the exact total. No installment fees."
+    "_note": "Applies to Core Education Program tuition only — never to additional CE courses, SAR or supervision."
   },
   "equityScholarship": {
     "status": "approved",
@@ -224,5 +280,11 @@
     "_note": "Stands on its own: one tuition discount per enrollment (not combined with pay-in-full or installment discounts). Availability and eligibility confirmed by NWIOI.",
     "applicationUrl": "https://student.nwioi.com/scholarships/equity",
     "_applicationNote": "Live IMS Equity Scholarship application, shown as a separate application link. The main question/inquiry CTA still goes to admissions. No calculator answers or estimates are passed to the application."
+  },
+  "philosophy": {
+    "title": "Your education should count.",
+    "tagline": "Save time. Save money. Build on what you already know.",
+    "body": "Our 99-hour Core Education Programs are designed to complement the education you’ve already completed. You should receive credit for qualifying education you’ve already completed and paid for, without buying coursework you don’t need. If you need more, NWIOI offers individual continuing education courses. Supervision works the same way: choose NWIOI’s supervision or an independent eligible supervisor who fits your goals and learning style.",
+    "results": "You’re never locked in. Use the education you’ve already completed, add only what you still need, and choose the supervision that fits you."
   }
 }

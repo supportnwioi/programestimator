@@ -1,4 +1,5 @@
 import express from 'express';
+import { plannerConfig } from './src/planner.js';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -35,6 +36,13 @@ function publicRuleset(r) {
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 
+// AASECT Certification Investment Planner: requirements (from the verified rulesets), public prices and links.
+app.get('/api/planner-config', (req, res) => {
+  const order = ['sexuality_educator', 'sexuality_counselor', 'sex_therapist'];
+  const rulesets = order.map((p) => store.rulesets.active(p)).filter((r) => r && r.enabled && r.status === 'approved');
+  res.json(plannerConfig(rulesets, { preview: isPreview(req) }));
+});
+
 // Placeholder links and unconfirmed prices are never shown to the public. A
 // signed-in admin sees them in preview mode, clearly labeled.
 // Preview mode shows draft tuition and placeholder links, clearly labeled:
@@ -52,7 +60,8 @@ app.get('/api/config', (req, res) => {
   const paths = Object.values(activeRulesets()).map(publicRuleset);
   const catalog = store.tracks.get() || {};
   const examples = { core: catalog.coreKnowledgeExample || '', skills: Object.fromEntries(Object.entries(catalog.credentials || {}).map(([k, v]) => [k, v.skillsExample || ''])) };
-  res.json({ paths, links: publicLinks(s, preview), preview, examples, tierNames: catalog.tierNames, documentReview: aiAvailable() ? 'ai' : 'offline-demo' });
+  const trackInfo = Object.fromEntries(Object.entries(catalog.credentials || {}).map(([k, v]) => [k, { ...(v.trackInfo || {}), tuition: v.core?.status === 'approved' || preview ? v.core?.tuition ?? null : null, durationMonths: v.core?.durationMonths ?? null }]));
+  res.json({ paths, links: publicLinks(s, preview), preview, examples, tierNames: catalog.tierNames, philosophy: catalog.philosophy || null, trackInfo, documentReview: aiAvailable() ? 'ai' : 'offline-demo' });
 });
 
 // Track finder: recommend an NWIOI tier for a credential and price it.
@@ -68,10 +77,13 @@ app.post('/api/track-estimate', (req, res) => {
   const a = b.additional && typeof b.additional === 'object' ? b.additional : {};
   const result = trackEstimate(catalog, r, {
     total: val(b.total), core: val(b.core), skills: val(b.skills), liveCore: val(b.liveCore), liveSkills: val(b.liveSkills),
-    college: b.college && typeof b.college === 'object' ? b.college : null, ce: b.ce && typeof b.ce === 'object' ? b.ce : null, supervision: val(b.supervision), sar: b.sar ?? null, supervisionWhere: b.supervisionWhere ?? null,
+    college: b.college && typeof b.college === 'object' ? b.college : null, ce: b.ce && typeof b.ce === 'object' ? b.ce : null,
+    prior: b.prior && typeof b.prior === 'object' ? b.prior : null,
+    supervisionIndividual: val(b.supervisionIndividual), supervisionGroup: val(b.supervisionGroup), supervisionPlan: b.supervisionPlan ?? null,
+    includeSupervision: b.includeSupervision === true, liveSkillsDone: ['yes', 'no', 'unsure'].includes(b.liveSkillsDone) ? b.liveSkillsDone : null, tuitionOverride: b.tuitionOverride ?? null, supervision: val(b.supervision), sar: b.sar ?? null, supervisionWhere: b.supervisionWhere ?? null,
     additional: { nwioiCeus: a.nwioiCeus ?? null, outsideCost: a.outsideCost ?? null },
     alaCarte: { coreCeus: m.coreCeus ?? null, skillsCeus: m.skillsCeus ?? null, sar: typeof m.sar === 'boolean' ? m.sar : null, individualHours: m.individualHours ?? null, groupSessions: m.groupSessions ?? null },
-  }, { preview: isPreview(req), links: { booking: s.schedulingUrl, calendar: s.calendarUrl, contact: s.contactUrl } });
+  }, { preview: isPreview(req), links: { booking: s.schedulingUrl, calendar: s.calendarUrl, enroll: s.enrollUrl, contact: s.contactUrl } });
   res.json(result);
 });
 
@@ -209,7 +221,7 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   const next = {
     ...cur, educationRatePerCeHour: money(b.educationRatePerCeHour, cur.educationRatePerCeHour),
     sarPrice: money(b.sarPrice, cur.sarPrice), priceRangeBuffer: money(b.priceRangeBuffer, cur.priceRangeBuffer),
-    schedulingUrl: url(b.schedulingUrl, cur.schedulingUrl), calendarUrl: url(b.calendarUrl, cur.calendarUrl), contactUrl: url(b.contactUrl, cur.contactUrl), offerings,
+    schedulingUrl: url(b.schedulingUrl, cur.schedulingUrl), calendarUrl: url(b.calendarUrl, cur.calendarUrl), enrollUrl: url(b.enrollUrl, cur.enrollUrl), contactUrl: url(b.contactUrl, cur.contactUrl), offerings,
     updatedAt: new Date().toISOString(), updatedBy: req.admin,
   };
   store.settings.save(next);

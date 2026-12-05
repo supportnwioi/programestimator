@@ -53,6 +53,67 @@ node --test test/e2e.test.js    # full browser flow for all three paths (Playwri
 
 AI is used only to summarize documents, extract course details and **explicitly stated** hours, and suggest areas. If the model returns hours that the document doesn't state, they are discarded and the student gets a follow-up question. All counting and pricing is done in application code.
 
+## AASECT Certification Investment Planner (default page, `investment-planner` branch)
+
+The default page is a free, independent planning tool: **AASECT Certification Investment Planner**, with the subtitle "Your Education. Your Pathway. Your Savings." It needs no account or email address, and everything is calculated in the browser as the visitor moves a slider.
+
+- `public/planner-engine.js` is the calculation engine: pure functions shared by the browser and the unit tests.
+- `public/planner.js` and `public/planner.css` are the page.
+- `src/planner.js` builds each pathway's requirements from the verified rulesets. It's served at `/api/planner-config`, together with the public prices and links in `config/planner.json`.
+- Sections: pathway, previous education (sliders, with optional detailed entry by source), optional supervision (sliders, the student's own rates, an optimizer), SAR, a summary with savings, and calls to action. On phones, a compact sticky summary shows the remaining investment.
+- Requirements, sources, verification date, rules and items that need individual review are documented in `docs/planner-requirements-and-sources.md`.
+- The previous estimator UI is preserved on the branch `archive/estimator-v4-recommendation`. The internal detailed estimator (`/detailed`) and admin pages are unchanged.
+
+## Version 4 preview: one recommendation
+
+After a student enters their prior coursework, the page shows **one recommendation**: NWIOI's 99-hour Core Program or individual courses (à la carte). It gives one short reason, an estimated cost and one next step ("Apply to the program" or "Plan my courses with admissions").
+
+- **How it decides** (`decision` in `src/tracks.js`). Program cost = tuition + remaining Core Knowledge hours × $35. Individual cost = remaining hours × $35. Individual NWIOI courses don't include live skills classes, so the comparison adds any live skills hours still needed at the same $35/hour, as a stand-in for an outside provider. Ties go to the program. Live hours can't exceed the coursework entered. Supervision plays no part.
+- **When the inputs are too rough**, the card asks one follow-up at a time: "About how many of those hours were on Core Knowledge topics?", then, if it still matters, "Have you already completed 30 hours of live skills training classes?". "Not sure" or unsure-only coursework leads to an offer of a prior-coursework review. A "You told us … Change" line lets students revise their answers.
+- **Add NWIOI supervision** sits directly underneath. For the Educator it's a checkbox with the confirmed $2,250 package, and checking it shows the combined estimate (recommended coursework + supervision). Therapist and Counselor get an admissions inquiry. Completed supervision hours sit in a disclosure.
+- **See estimate details** (collapsed) holds the savings, the cost breakdown with the SAR question, live-class requirements, payment plans, individual courses, AASECT requirements and Detailed Review.
+
+## Version 3 preview: "How much could my previous education save me?"
+
+The default page is built around one question: if a student enrolls in NWIOI's 99-hour program, how much time and money could their prior coursework save?
+
+1. **Credential and prior coursework.** Each credential card has a one-line description. "I'm still deciding" opens a comparison table. Students enter college classes (class hours or semester credits; switching units converts the value, 1 credit = 15 hours), AASECT-approved CE (1:1), CE from other certifying bodies (half value) and coursework they're unsure about (held pending, not counted). Blank means "not entered"; "I don't have any prior coursework" sets 0 and says so if it clears values. SAR is answered here. Category and live-class hours sit under an optional **Detailed Review**; when both category totals are entered they replace the quick total, so nothing is counted twice.
+2. **Result directly below.** Leads with hours and coursework dollars avoided, measured against the 51 hours ($1,785 at $35) still needed after the program. Category hours give an exact figure; unassigned hours give a 0–N range on the same baseline; unsure hours give a conditional line. Then: program tuition (fixed), remaining coursework, SAR ($0 completed / price / "possibly" + condition), estimated total, and a live-class table (required, entered, gap, program covers, still needed). Live hours above their category total are flagged and capped. Unconfirmed live Core Knowledge stays unresolved and its external cost is excluded. One **Apply to the program** action, plus **Have my prior training reviewed**. Payment plans and scholarship (price basis named), individual courses and the AASECT guide are secondary disclosures.
+3. **Optional NWIOI supervision.** Individual and group inputs, a table of entered / credited / not-credited hours against AASECT caps, the remaining hours and AASECT's conditions. Educator: $2,250 package with an "Add to my estimate" toggle that shows a combined figure (the education estimate is unchanged). Therapist and Counselor: admissions inquiry. Internal rates are never sent to the browser.
+
+Switching credentials keeps common answers (prior sources, Core Knowledge, SAR). Skills, live skills and supervision are stored per credential and are only carried over after the student confirms. Both Start Over buttons clear the estimate and the saved session.
+
+## Version 2 preview (estimator-v2 branch)
+
+- **Philosophy first:** “Your education should count.” Students get credit for qualifying education they've already completed and paid for, add only what they need through Individual CE Courses, and choose NWIOI or independent supervision. This is repeated in the results.
+- **Two levels:**
+  - **Quick Estimate:** academic coursework (class hours or semester credits), AASECT-approved CE, CE from another certifying body and other education with uncertain approval, all entered together, plus SAR.
+  - **Detailed Review (collapsed):** category hours, live hours, and transcript and certificate upload. It uses `/api/documents`, and detected items can be added with one click, without double counting.
+- **Credit rules (verified against AASECT's text):**
+  - Academic coursework counts 1 clock hour = 1 AASECT CE hour (3 semester credits = 45 hours).
+  - AASECT-sponsored or approved CE counts 1:1.
+  - CE from other *certifying bodies* (APA, NCHEC, ACCME…) counts at half value.
+  - Anything else is held for review, never assumed.
+- **Start Over** clears inputs, document references, recommendations, pathways, optional purchases, payment views and the saved session.
+- **Sexuality Educator Core Education Program:** $3,915 provisional (`config/tracks.json`, or preview-only `?educatorTuition=NNNN`).
+  - Nine months; 39 asynchronous Core Knowledge hours; 30 asynchronous and 30 live Educator Skills hours in six monthly five-hour workshops.
+  - SAR is $650 separately, and supervision is separate.
+  - Internal live-instruction cost ($150 per instructor hour, $4,500 per cohort) stays server-side.
+- **Recommendations never use supervision.** They use remaining category requirements, live-hour needs and availability (`alaCarte.liveSkillsAvailable`), and relative cost, with Core compared at its pay-in-full price. Possible outcomes: Core Education Program, Individual CE Courses, “No additional education needed”, or “either could fit” (curriculum review).
+- **Optional supervision calculator:**
+  - Individual and group hours completed are entered separately and checked against AASECT limits; group hours over the cap don't count.
+  - **Educator offering:** 5 individual + 20 group hours (10 two-hour sessions) for $2,250. Partial needs are priced from internal unit rates and shown as totals only, with group hours rounded to 2-hour sessions and extra hours disclosed. Individual and group hours aren't interchangeable.
+  - Counselor and Therapist supervision stays unpriced.
+  - Supervision is never added automatically. A checkbox adds it to a separate combined estimate, and education discounts don't apply to it.
+- **Results:**
+  1. Educational progress.
+  2. Recommended educational pathway.
+  3. Additional coursework.
+  4. SAR.
+  5. Remaining supervision requirements.
+  6. Optional NWIOI supervision.
+  7. Estimated investment and payment plans.
+
 ## Track finder & tuition (default page)
 
 Headline **“Your education should count.”**, tagline **“Save time. Save money. Build on what you already know.”** The estimator helps professionals avoid paying again for qualifying education they've already completed.
