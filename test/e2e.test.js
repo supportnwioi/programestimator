@@ -603,3 +603,15 @@ test('planner: Therapist exception flags the primary-supervisor allocation; SAR 
   assert.equal(await val(page, 'sum-sar'), '$0');
   await page.close();
 });
+
+test('planner: stylesheet is well formed and the tuition/hours panel is styled', async () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/planner.css'), 'utf8');
+  assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length, 'balanced braces in planner.css');
+  const page = await newPage(BASE2, { viewport: { width: 390, height: 844 }, isMobile: true });
+  await pick(page, 'sexuality_counselor');
+  const st = await page.$eval('.need-row', (el) => getComputedStyle(el).display);
+  assert.equal(st, 'flex');
+  const lbl = await page.$eval('.need-row .small', (el) => getComputedStyle(el).display);
+  assert.equal(lbl, 'block');
+  await page.close();
+});
