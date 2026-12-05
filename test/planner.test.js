@@ -234,3 +234,13 @@ test('Therapist experience exception: unconfirmed primary-supervisor hours exclu
   assert.deepEqual([done.remaining, done.total], [0, 0], 'no extra primary hours added to the cost');
   assert.equal(supervision(P('sex_therapist'), { individualRate: 175, groupRate: 75 }).exceptionPrimaryUnconfirmed, false);
 });
+
+test('supervision reports which rate inputs its figures depend on', () => {
+  const s = (i) => supervision(P('sexuality_counselor'), { individualRate: 175, groupRate: 75, ...i }).ratesUsed;
+  assert.deepEqual(s({}), ['individualRate', 'groupRate']);
+  assert.deepEqual(s({ groupMode: 'session', sessionHours: 2 }), ['individualRate', 'groupRate', 'sessionHours']);
+  assert.deepEqual(s({ group: 15 }), ['individualRate'], 'group cap reached: group rate not used');
+  assert.deepEqual(s({ individual: 15, group: 15 }), ['individualRate']);
+  const arr = supervision(P('sexuality_educator'), { individualRate: 175, groupRate: 75, useArrangement: true, arrangement: cfg.supervision.educatorArrangement }).ratesUsed;
+  assert.deepEqual(arr, ['individualRate'], 'arrangement price: only the individual baseline');
+});

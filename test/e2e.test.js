@@ -617,3 +617,27 @@ test('planner: stylesheet is well formed and the tuition/hours panel is styled',
   assert.equal(lbl, 'block');
   await page.close();
 });
+
+test('planner: supervision savings say “using estimated rates” until every rate used is entered', async () => {
+  const page = await newPage(BASE2);
+  await pick(page, 'sexuality_counselor');
+  await page.check('[data-include-sup]');
+  const basis = async () => [await val(page, 'sup-rate-basis'), sq(await val(page, 'sum-rate-basis'))];
+  assert.deepEqual(await basis(), ['using estimated rates', 'using estimated rates'], 'defaults');
+  await page.fill('[data-rate="individualRate"]', '160');
+  assert.deepEqual(await basis(), ['using estimated rates', 'using estimated rates'], 'group rate still a default');
+  await page.fill('[data-rate="groupRate"]', '70');
+  assert.deepEqual(await basis(), ['at your rates', 'at your rates']);
+  await page.check('input[name="groupMode"][value="session"]');
+  assert.equal(await val(page, 'sup-rate-basis'), 'using estimated rates', 'session length now used and still a default');
+  await page.fill('[data-rate="sessionHours"]', '2');
+  assert.equal(await val(page, 'sup-rate-basis'), 'at your rates');
+  await page.fill('[data-rate="individualRate"]', '');
+  assert.deepEqual(await basis(), ['using estimated rates', 'using estimated rates'], 'cleared a required rate');
+  await page.fill('[data-rate="individualRate"]', '160');
+  await page.check('input[name="groupMode"][value="hour"]');
+  await setNum(page, 'supGrp', 15);
+  await page.fill('[data-rate="groupRate"]', '');
+  assert.equal(await val(page, 'sup-rate-basis'), 'at your rates', 'group rate not used once the group cap is reached');
+  await page.close();
+});

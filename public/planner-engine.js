@@ -175,6 +175,9 @@ export function supervision(path, input = {}) {
     total, allIndividual, savings,
     arrangementAvailable, usingArrangement,
     monthsAtMax: base.maxPerMonth && remaining > 0 ? Math.ceil(remaining / base.maxPerMonth) : null,
+    // Which rate inputs the figures depend on: the individual rate is always the comparison baseline;
+    // the group rate (and session length, if priced per session) only when group hours were considered.
+    ratesUsed: ['individualRate', ...(!usingArrangement && maxGroup > 0 ? ['groupRate', ...(perSession ? ['sessionHours'] : [])] : [])],
   };
 }
 

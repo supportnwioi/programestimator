@@ -252,7 +252,7 @@ function update() {
         ${s.primaryMin ? `<tr><th scope="row">Still needed with your primary supervisor</th><td data-testid="sup-prim">${round2(s.remainingPrimary)}</td></tr>` : ''}
         ${s.usingArrangement ? '' : `<tr><th scope="row">Individual supervision cost</th><td>${money(s.individualCost)}</td></tr><tr><th scope="row">Group supervision cost</th><td>${money(s.groupCost)}</td></tr>`}
         <tr class="total"><th scope="row">Total estimated supervision</th><td data-testid="sup-total">${money(s.total)}</td></tr>
-        <tr class="save"><th scope="row">Savings vs. all individual (${money(s.allIndividual)})</th><td data-testid="sup-savings">${money(s.savings)}</td></tr>
+        <tr class="save"><th scope="row">Savings vs. all individual (${money(s.allIndividual)})<span class="small" data-testid="sup-rate-basis">${rateBasis(s)}</span></th><td data-testid="sup-savings">${money(s.savings)}</td></tr>
       </tbody></table>
       <p class="small muted" data-testid="sup-explain">${s.remaining === 0 ? 'Your completed hours may already meet the supervision requirement.' : s.usingArrangement ? 'Using NWIOI’s Sexuality Educator arrangement.' : s.groupCheaper ? `Group hours are used where AASECT allows because they cost less${s.sessions ? `, counting whole sessions (${s.sessions} × ${money(s.sessionRate)})${s.extraSessionHours ? ` including ${h(s.extraSessionHours)} you’d pay for but not need` : ''}` : ` per hour (${money(s.groupHourly)})`}.` : s.remainingIndividual > s.mustBeIndividual ? 'Individual hours cost the same or less than group at these rates (counting whole group sessions), so we recommend individual hours.' : 'The remaining hours must be individual supervision.'}${s.monthsAtMax ? ` At ${sp.maxPerMonth} hours a month, the remaining hours take at least ${s.monthsAtMax} months; the overall ${s.minMonths}-month minimum still applies.` : ` AASECT requires at least ${s.minMonths} months of supervision in total.`}${s.exceptionApplied ? ' The experience exception needs an endorsement of clinical skill history and confirmation with AASECT.' : ''}</p>
       ${s.exceptionPrimaryUnconfirmed ? `<p class="small note" data-testid="exception-primary"><strong>For review:</strong> AASECT doesn’t say whether primary-supervisor hours are required under the experience exception (the standard requirement is ${s.exceptionPrimaryReference} individual hours with your primary supervisor). They aren’t included in this estimate until AASECT confirms. The exception’s other rules (25 hours, at least half individual, ${s.minMonths} months) are included.</p>` : ''}`;
@@ -276,11 +276,17 @@ function update() {
     ${sum.supervision === null ? '<p class="small note" data-testid="sup-excluded">Supervision isn’t included in this total. AASECT still requires it; add it in step 2 to estimate it.</p>' : ''}
     <div class="savings-box"><h3>Potential savings</h3><table class="rows"><tbody>
       <tr class="save"><th scope="row">Previous education<span class="small muted">hours you may not need to repeat, of ${e.required}</span></th><td data-testid="sum-save-edu">${h(sum.savingsEducationHours)}</td></tr>
-      ${state.includeSup ? savingsLine('Optimized supervision', sum.savingsSupervision, 'sum-save-sup', ' at your rates, vs. all remaining supervision individually') : ''}
+      ${state.includeSup ? savingsLine('Optimized supervision', sum.savingsSupervision, 'sum-save-sup', `<span data-testid="sum-rate-basis">${rateBasis(s)}</span>, vs. all remaining supervision individually`) : ''}
     </tbody></table></div>
     <p class="small muted">Estimates for planning only. Prices include 8% education sales tax where it applies. Supervision and SAR figures use your own assumptions. Acceptance of previous education is decided by AASECT.</p>`;
   renderBar(sum);
   save();
+}
+
+// "at your rates" only when every rate the figures depend on was entered; otherwise a default was used.
+function rateBasis(s) {
+  const own = s.ratesUsed.every((k) => state.sup[k] !== '' && state.sup[k] !== null && state.sup[k] !== undefined);
+  return own ? 'at your rates' : 'using estimated rates';
 }
 
 function setSlider(key, value, disabled) {
