@@ -195,29 +195,25 @@ function update() {
 
   const pct = (n) => (e.required ? (n / e.required) * 100 : 0);
   // One recommendation, with both routes priced side by side.
-  const diff = e.difference, prov = e.individual.provisional;
+  const tuition = money(cfg.pricing.core.tuitionWithTax);
+  const book = `<a class="btn primary" href="${esc(cfg.links.bookCall)}" target="_blank" rel="noopener" data-testid="edu-book">Book a Free Admissions Call</a>`;
   let msg;
   if (e.recommendation === 'none') {
     msg = '<p class="rec-msg" data-testid="rec">No education gaps are estimated from what you entered.</p><p class="small" data-testid="rec-detail">You may not need to buy more coursework. Have your transcripts and certificates reviewed to confirm what counts.</p>';
   } else if (e.recommendation === 'core') {
     msg = `<p class="rec-kicker">Recommended</p><p class="rec-msg" data-testid="rec">Our 99-CEU Core may be a good fit for your remaining educational needs.</p>
-      <p class="small" data-testid="rec-detail">It’s the structured “easy button”: one enrollment covering 99 CEUs, including 30 live hours, instead of finding and scheduling individual courses. ${diff > 0 ? `At current estimates it costs ${money(diff)} more than à la carte.` : diff < 0 ? `At current estimates it costs ${money(-diff)} less than à la carte.` : 'At current estimates it costs the same as à la carte.'}</p>`;
+      <p class="small" data-testid="rec-detail">It’s the structured “easy button”: one enrollment covering 99 CEUs, including 30 live hours, instead of finding and scheduling individual courses.</p>`;
   } else {
     msg = `<p class="rec-kicker">Recommended</p><p class="rec-msg" data-testid="rec">You may not need a full certification education program. Based on your previous training, an individualized educational pathway may save you both time and money.</p>
-      <p class="small" data-testid="rec-detail">À la carte: take only the courses you still need.${diff > 0 ? ` At current estimates that’s ${money(diff)} less than the Core.` : ''}</p>`;
+      <p class="small" data-testid="rec-detail">À la carte: take only the individual courses you still need.</p>`;
   }
-  const routes = e.remaining > 0 ? `<div class="routes" data-testid="routes">
-      <div class="route ${e.recommendation === 'core' ? 'is-rec' : ''}" data-testid="route-core">
-        <span class="route-name">99-CEU Core</span><strong data-testid="cost-core">${money(e.core.cost)}</strong>
-        <span class="small muted">${money(cfg.pricing.core.tuitionWithTax)} tuition including tax${e.core.after ? ` + ${h(e.core.after)} still needed after the Core at ${money(e.rate)}` : ''}</span>
-      </div>
-      <div class="route ${e.recommendation === 'individual' ? 'is-rec' : ''}" data-testid="route-alacarte">
-        <span class="route-name">À la carte${prov ? ' <span class="chip">Provisional</span>' : ''}</span><strong data-testid="cost-alacarte">${money(e.individual.cost)}</strong>
-        <span class="small muted">${h(e.remaining)} at ${money(e.rate)} per CEU including tax</span>
-      </div>
-    </div>
-    <p class="small" data-testid="difference">${diff === 0 ? 'Both routes cost the same.' : `Difference: <strong>${money(Math.abs(diff))}</strong> ${diff > 0 ? 'more with the Core' : 'less with the Core'}.`}</p>
-    ${prov ? `<p class="small muted" data-testid="provisional">À la carte price is provisional. ${esc(e.individual.provisionalReasons.join(' '))}</p>` : ''}` : '';
+  const routes = e.remaining > 0 ? `<div class="need" data-testid="routes">
+      <div class="need-row"><span>99-CEU Core tuition<span class="small muted">including applicable education sales tax</span></span><strong data-testid="core-tuition">${tuition}</strong></div>
+      <div class="need-row"><span>Estimated coursework hours still needed<span class="small muted">${e.remainingCore} Core Knowledge · ${e.remainingSkills} skills training · ${e.remainingLive} of them live</span></span><strong data-testid="hours-needed">${h(e.remaining)}</strong></div>
+      <div class="need-row"><span>Still needed after the 99-CEU Core<span class="small muted">${e.core.after ? `${e.core.remainingCoreAfter} Core Knowledge · ${e.core.remainingSkillsAfter} skills training` : 'The Core would cover your remaining hours'}</span></span><strong data-testid="hours-after-core">${h(e.core.after)}</strong></div>
+      <p class="small">To find out which individual courses you can take and what they’ll cost, book a free admissions call.</p>
+      ${book}
+    </div>` : '';
   const reviewBox = e.review.length ? `<div class="review-box" data-testid="review"><p class="small"><strong>For review</strong> (AASECT decides):</p><ul class="small">${e.review.map((x) => `<li data-review="${x.key}">${esc(x.text)}</li>`).join('')}</ul></div>` : '';
   $app.querySelector('#edu-results').innerHTML = `
     <div class="edu-progress">
@@ -237,8 +233,8 @@ function update() {
     <p class="small muted" data-testid="aasect-decides">NWIOI provides continuing education. AASECT decides which hours count and awards certification.</p>
     ${det('edu-math', 'How we estimated this', `<ul class="small">
       <li><strong>Potential savings</strong> are the estimated replacement value of your previous education: ${h(e.eligible)} × ${money(e.rate)} per CEU (NWIOI’s rate including 8% education sales tax), compared with completing all ${e.required} hours. Acceptance of prior education isn’t guaranteed.</li>
-      <li><strong>À la carte:</strong> ${h(e.remaining)} × ${money(e.rate)} = ${money(e.individual.cost)}.</li>
-      <li><strong>99-CEU Core</strong> (30 live hours, 69 self-paced; ${money(cfg.pricing.core.tuitionWithTax)} including tax): ${e.core.useful} of its 99 CEUs would fill requirements you still have${e.core.after ? `, plus ${h(e.core.after)} still needed after it at ${money(e.rate)}` : ''} = ${money(e.core.cost)}.</li>
+      <li><strong>99-CEU Core</strong> (30 live hours, 69 self-paced; ${tuition} including applicable education sales tax): ${e.core.useful} of its 99 CEUs would fill requirements you still have${e.core.after ? `; ${h(e.core.after)} would still be needed after it` : ''}.</li>
+      <li><strong>Individual courses:</strong> which ones you can take and what they cost are confirmed with admissions, so they aren’t priced here.</li>
       <li>We recommend the Core when at least ${cfg.pricing.core.fitMinUsefulCeus} of its 99 CEUs would fill requirements you still have, including its live skills training.</li>
     </ul>`)}`;
 
@@ -271,11 +267,12 @@ function update() {
   const savingsLine = (label, v, testid, base) => `<tr class="save"><th scope="row">${label}<span class="small muted">${base}</span></th><td data-testid="${testid}">${money(v)}</td></tr>`;
   $app.querySelector('#summary-body').innerHTML = `
     <table class="rows big"><tbody>
-      <tr><th scope="row">Education</th><td data-testid="sum-edu">${money(sum.education)}</td></tr>
+      <tr><th scope="row">Education<span class="small muted">${e.recommendation === 'core' ? '99-CEU Core tuition, including applicable education sales tax' : e.recommendation === 'none' ? 'No education gaps estimated' : 'Individual courses: cost confirmed with admissions'}</span></th><td data-testid="sum-edu">${sum.education === null ? '<span class="muted small">Not priced</span>' : money(sum.education)}</td></tr>
       <tr><th scope="row">Supervision</th><td data-testid="sum-sup">${sum.supervision === null ? '<span class="muted small">Not included</span>' : money(sum.supervision)}</td></tr>
       <tr><th scope="row">SAR</th><td data-testid="sum-sar">${money(sum.sar)}</td></tr>
       <tr class="total"><th scope="row">Total estimated remaining investment</th><td data-testid="sum-total">${money(sum.total)}</td></tr>
     </tbody></table>
+    ${sum.educationUnpricedHours ? `<p class="small note" data-testid="edu-unpriced">This total doesn’t include ${h(sum.educationUnpricedHours)} of individual coursework${e.recommendation === 'core' ? ' still needed after the Core' : ''}. <a href="${esc(cfg.links.bookCall)}" target="_blank" rel="noopener">Book a Free Admissions Call</a> to find out which individual courses you can take and what they’ll cost.</p>` : ''}
     ${sum.supervision === null ? '<p class="small note" data-testid="sup-excluded">Supervision isn’t included in this total. AASECT still requires it; add it in step 2 to estimate it.</p>' : ''}
     <div class="savings-box"><h3>Potential savings</h3><table class="rows"><tbody>
       ${savingsLine('From previous education', sum.savingsEducation, 'sum-save-edu', ` vs. buying all ${e.required} hours at ${money(e.rate)}`)}

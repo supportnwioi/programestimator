@@ -81,14 +81,9 @@ export function education(path, pricing, input = {}) {
   const remSkillsAfter = remainingIn(S.total, S.live, Math.min(S.total, skills + cv.skills), Math.min(S.total, skillsLive + cv.skillsLive));
   const after = round2(remCoreAfter + remSkillsAfter);
   const useful = round2(remaining - after);
-  const coreCost = round2(pricing.core.tuitionWithTax + after * rate);
-  const individualCost = round2(remaining * rate);
   const coreFit = remaining > 0 && useful >= pricing.core.fitMinUsefulCeus;
-  // À la carte is provisional while NWIOI hasn't confirmed which individual courses (and live courses) are offered.
-  const ac = pricing.alaCarte || {};
-  const provisionalReasons = [];
-  if (remaining > 0 && !ac.coursesConfirmed) provisionalReasons.push('The individual courses you’d need and their prices aren’t confirmed yet.');
-  if (remCoreLive + remSkillsLive > 0 && !ac.liveCoursesAvailable) provisionalReasons.push('Live à la carte course availability is unconfirmed.');
+  // Individual (à la carte) course availability and prices aren't confirmed, so remaining coursework is
+  // reported in hours only; admissions confirms which individual courses a student can take and their cost.
 
   return {
     entered: { core: enteredCore, skills: enteredSkills, coreLive: rawCoreLive, skillsLive: rawSkillsLive },
@@ -101,12 +96,12 @@ export function education(path, pricing, input = {}) {
     savings: round2(eligible * rate),
     baseline: round2(required * rate),
     rate,
-    core: { useful, wasted: round2(pricing.core.ceus - useful), after, cost: coreCost, remainingCoreAfter: remCoreAfter, remainingSkillsAfter: remSkillsAfter },
-    individual: { cost: individualCost, provisional: provisionalReasons.length > 0, provisionalReasons },
-    difference: round2(coreCost - individualCost),
+    core: { tuition: pricing.core.tuitionWithTax, useful, wasted: round2(pricing.core.ceus - useful), after, remainingCoreAfter: remCoreAfter, remainingSkillsAfter: remSkillsAfter },
     pendingSkills, review,
     recommendation: coreFit ? 'core' : remaining > 0 ? 'individual' : 'none',
-    investment: coreFit ? coreCost : individualCost,
+    // Priced education only: Core tuition when the Core is recommended, $0 with no gaps, otherwise not priced.
+    investment: coreFit ? pricing.core.tuitionWithTax : remaining > 0 ? null : 0,
+    unpricedHours: coreFit ? after : remaining,
     notes,
   };
 }
@@ -199,8 +194,8 @@ export function plan(path, settings, input = {}) {
   return {
     education: edu, supervision: sup, sar: s, includeSupervision,
     summary: {
-      education: edu.investment, supervision: supCost, sar: s.cost,
-      total: round2(edu.investment + (supCost ?? 0) + s.cost),
+      education: edu.investment, educationUnpricedHours: edu.unpricedHours, supervision: supCost, sar: s.cost,
+      total: round2((edu.investment ?? 0) + (supCost ?? 0) + s.cost),
       savingsEducation: edu.savings, savingsSupervision: supSavings, savingsTotal: round2(edu.savings + supSavings),
     },
   };

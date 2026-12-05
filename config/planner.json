@@ -16,11 +16,6 @@
         "skillsLive": 30
       },
       "fitMinUsefulCeus": 75
-    },
-    "alaCarte": {
-      "coursesConfirmed": false,
-      "liveCoursesAvailable": false,
-      "_note": "Set coursesConfirmed to true once NWIOI confirms which individual courses (Core Knowledge and pathway-specific skills) are offered at $37.80 per CEU."
     }
   },
   "sar": {

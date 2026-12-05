@@ -46,7 +46,7 @@ test('zero prior education and zero supervision, all three pathways', () => {
     const e = r.education;
     assert.deepEqual([e.eligible, e.remaining, e.remainingCore, e.remainingSkills, e.remainingLive, e.savings], [0, 150, 90, 60, 45, 0], k);
     assert.equal(e.recommendation, 'core', `${k}: the whole Core is useful`);
-    assert.equal(e.investment, 4327.2 + 51 * 37.8);
+    assert.deepEqual([e.investment, e.unpricedHours, e.core.after], [4327.2, 51, 51], 'Core tuition priced; hours after the Core reported, not priced');
   }
   const sup = (k) => run(k, { includeSupervision: true, supervision: rates }).supervision;
   assert.deepEqual([sup('sex_therapist').remainingIndividual, sup('sex_therapist').remainingGroup, sup('sex_therapist').total], [25, 25, 25 * 175 + 25 * 75]);
@@ -92,19 +92,19 @@ test('review flags: outside skills training (stricter for live Therapist trainin
   assert.deepEqual(education(P('sexuality_educator'), cfg.pricing, {}).review, [], 'nothing to review with no prior hours');
 });
 
-test('both routes priced side by side: Core + remaining vs à la carte, with the real difference', () => {
+test('Core tuition is the confirmed $4,327.20; remaining coursework is reported in hours, never priced', () => {
   for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
     const e = education(P(k), cfg.pricing, {});
-    assert.deepEqual([e.core.cost, e.individual.cost, e.difference], [6255, 5670, 585], `${k}: no prior coursework`);
-    assert.equal(e.individual.provisional, true, 'à la carte courses and prices are unconfirmed');
-    assert.deepEqual(e.individual.provisionalReasons, ['The individual courses you’d need and their prices aren’t confirmed yet.', 'Live à la carte course availability is unconfirmed.']);
+    assert.deepEqual([e.core.tuition, e.remaining, e.core.after, e.investment, e.unpricedHours], [4327.2, 150, 51, 4327.2, 51], k);
+    for (const gone of ['cost', 'difference', 'individual']) assert.ok(!(gone in e) && !(gone in e.core), `no ${gone}`);
   }
   const mid = education(P('sexuality_counselor'), cfg.pricing, { core: 60, coreLive: 15 });
-  assert.deepEqual([mid.core.after, mid.core.cost, mid.individual.cost, mid.difference], [0, 4327.2, 3402, 925.2]);
+  assert.deepEqual([mid.recommendation, mid.remaining, mid.core.after, mid.investment, mid.unpricedHours], ['core', 90, 0, 4327.2, 0]);
+  const ind = education(P('sexuality_counselor'), cfg.pricing, { core: 90, coreLive: 15 });
+  assert.deepEqual([ind.recommendation, ind.investment, ind.unpricedHours], ['individual', null, 60], 'individual courses: not priced');
   const none = education(P('sex_therapist'), cfg.pricing, { core: 90, coreLive: 15, skills: 60, skillsLive: 30 });
-  assert.deepEqual([none.recommendation, none.investment, none.individual.provisional], ['none', 0, false], 'no gaps: nothing to buy');
-  const confirmed = education(P('sexuality_counselor'), { ...cfg.pricing, alaCarte: { coursesConfirmed: true, liveCoursesAvailable: true } }, {});
-  assert.equal(confirmed.individual.provisional, false);
+  assert.deepEqual([none.recommendation, none.investment, none.unpricedHours], ['none', 0, 0], 'no gaps: nothing to buy');
+  assert.equal(JSON.stringify(cfg.pricing).includes('alaCarte'), false);
 });
 
 test('missing live hours: complete totals still leave live minimums in each category', () => {
@@ -119,9 +119,9 @@ test('the full Core is suggested only when it fits the remaining needs', () => {
   const rec = (k, edu) => education(P(k), cfg.pricing, edu);
   assert.equal(rec('sexuality_counselor', { core: 60 }).recommendation, 'core', 'needs 30 CKA + 60 skills: 90 of 99 useful');
   const ckaDone = rec('sexuality_counselor', { core: 90, coreLive: 15 });
-  assert.deepEqual([ckaDone.recommendation, ckaDone.core.useful, ckaDone.investment], ['individual', 60, 2268], 'only skills left: individualized');
+  assert.deepEqual([ckaDone.recommendation, ckaDone.core.useful, ckaDone.investment, ckaDone.unpricedHours], ['individual', 60, null, 60], 'only skills left: individualized');
   const liveOnly = rec('sex_therapist', { core: 90, skills: 60 });
-  assert.deepEqual([liveOnly.recommendation, liveOnly.investment], ['individual', 1701], 'only live hours left');
+  assert.deepEqual([liveOnly.recommendation, liveOnly.unpricedHours], ['individual', 45], 'only live hours left');
   assert.equal(rec('sexuality_educator', { core: 90, coreLive: 15, skills: 60, skillsLive: 30 }).recommendation, 'none');
   for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist'])
     for (const c0 of [0, 20, 40, 60, 80, 90]) for (const s0 of [0, 15, 30, 45, 60]) {
@@ -177,11 +177,13 @@ test('SAR completed and not completed', () => {
 
 test('summary: totals, savings by category, supervision excluded is shown as not included', () => {
   const r = run('sexuality_counselor', { education: { core: 60, coreLive: 10, skills: 20, skillsLive: 5 }, includeSupervision: true, supervision: { ...rates, individual: 5, group: 5 }, sar: {} });
-  assert.deepEqual([r.summary.education, r.summary.supervision, r.summary.sar, r.summary.total], [70 * 37.8, 2500, 650, 70 * 37.8 + 2500 + 650]);
+  assert.deepEqual([r.summary.education, r.summary.educationUnpricedHours, r.summary.supervision, r.summary.sar, r.summary.total], [null, 70, 2500, 650, 3150], 'individual coursework isn’t priced or added');
+  const core = run('sexuality_counselor', { education: {}, includeSupervision: false, sar: {} });
+  assert.deepEqual([core.summary.education, core.summary.educationUnpricedHours, core.summary.total], [4327.2, 51, 4327.2 + 650]);
   assert.deepEqual([r.summary.savingsEducation, r.summary.savingsSupervision, r.summary.savingsTotal], [80 * 37.8, 1000, 80 * 37.8 + 1000]);
   const ex = run('sexuality_counselor', { education: { core: 60 }, includeSupervision: false, supervision: { ...rates } });
   assert.deepEqual([ex.summary.supervision, ex.summary.savingsSupervision], [null, 0]);
-  assert.equal(ex.summary.total, ex.summary.education + 650);
+  assert.equal(ex.summary.total, 4327.2 + 650);
 });
 
 test('invalid and negative input never produces negative or invalid figures', () => {

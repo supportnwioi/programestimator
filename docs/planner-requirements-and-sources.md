@@ -50,12 +50,9 @@ Credit rules, the same for all three pathways:
 - Education: $35 per CEU + 8% education sales tax = **$37.80 per CEU**.
 - The 99-CEU Core costs **$4,327.20** including tax: 30 live hours and 69 self-paced hours. No internal fees are shown or sent to the browser.
 - The Core's assumed coverage, to be confirmed by NWIOI: 39 Core Knowledge hours (self-paced, none live) and 60 skills hours (30 live).
-- Both routes are priced side by side:
-  - **Core:** $4,327.20 plus any hours still needed after it, at $37.80.
-  - **À la carte:** the remaining hours at $37.80.
-  - The planner shows the actual difference. With no prior coursework that's $6,255 vs $5,670, a $585 difference.
-- The à la carte price is labeled **provisional** while `pricing.alaCarte.coursesConfirmed` is false. When live hours are still needed and `liveCoursesAvailable` is false, the page also says: "Live à la carte course availability is unconfirmed."
-- One recommendation. The Core (described as the structured "easy button") is recommended when at least **75 of its 99 CEUs** would fill requirements the student still has; otherwise à la carte is. With no gaps, the planner says so and recommends no purchase.
+- The page shows the confirmed **99-CEU Core tuition of $4,327.20, including applicable education sales tax**, and the student's **estimated coursework hours still needed**: in total, by category and live, and after the Core.
+- Individual (à la carte) courses aren't priced. Which individual courses a student can take and what they cost are confirmed through **Book a Free Admissions Call**. The summary total includes Core tuition only when the Core is recommended, and says how many hours of individual coursework it doesn't include.
+- One recommendation. The Core (described as the structured "easy button") is recommended when at least **75 of its 99 CEUs** would fill requirements the student still has; otherwise individual courses are. With no gaps, the planner says so and recommends no purchase.
 - Savings from previous education = potentially eligible hours × $37.80, labeled as the estimated replacement value.
 - Supervision: the default rates ($175 individual, $75 group per hour) are planning assumptions the student can edit. The optimizer always keeps individual and primary-supervisor minimums and the group cap.
   - With per-session group pricing, it compares whole sessions, which are paid in full including any extra hours, against individual hours, and picks the cheapest number of sessions. For example, with 1 flexible hour left, a $150 individual hour beats a $200 two-hour session.

@@ -332,16 +332,17 @@ test('planner: zero prior education → the Core may fit; numbers update instant
   await pick(page, 'sexuality_counselor');
   assert.equal(await page.locator('button[type="submit"], input[type="submit"]').count(), 0);
   assert.equal(await val(page, 'rec'), 'Our 99-CEU Core may be a good fit for your remaining educational needs.');
-  assert.equal(await val(page, 'sum-edu'), '$6,255');
+  assert.equal(await val(page, 'sum-edu'), '$4,327.20');
   assert.equal(await val(page, 'sum-sar'), '$650');
-  assert.equal(await val(page, 'sum-total'), '$6,905');
+  assert.equal(await val(page, 'sum-total'), '$4,977.20');
+  assert.match(sq(await val(page, 'edu-unpriced')), /doesn’t include 51 hours of individual coursework still needed after the Core\. Book a Free Admissions Call/);
   assert.match(sq(await val(page, 'sum-sup')), /Not included/);
   assert.match(await val(page, 'sup-excluded'), /isn’t included in this total\. AASECT still requires it/);
   await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15);
   assert.equal(await val(page, 'rem-core'), '0 hours', 'updates on input');
   assert.match(await val(page, 'rec'), /You may not need a full certification education program/);
   assert.equal(await val(page, 'edu-savings'), '$3,402');
-  assert.equal(await val(page, 'sum-edu'), '$2,268');
+  assert.match(sq(await val(page, 'sum-edu')), /Not priced/);
   await page.close();
 });
 
@@ -428,7 +429,7 @@ test('planner: SAR completed and not completed; summary savings by category', as
   await page.check('[data-sar-done]');
   assert.equal(await val(page, 'sum-sar'), '$0');
   assert.equal(await page.isVisible('[data-sar-budget]'), false);
-  assert.deepEqual([await val(page, 'sum-edu'), await val(page, 'sum-sup'), await val(page, 'sum-total')], ['$2,646', '$2,500', '$5,146']);
+  assert.deepEqual([sq(await val(page, 'sum-edu')), await val(page, 'sum-sup'), await val(page, 'sum-total')], ['Not priced', '$2,500', '$2,500']);
   assert.deepEqual([await val(page, 'sum-save-edu'), await val(page, 'sum-save-sup'), await val(page, 'sum-save-total')], ['$3,024', '$1,000', '$4,024']);
   await page.close();
 });
@@ -516,19 +517,28 @@ test('planner: supervision sliders can’t go beyond what AASECT counts', async 
   await page.close();
 });
 
-test('planner: both routes side by side with the real difference; easy-button Core; provisional à la carte; no gaps', async () => {
+test('planner: confirmed Core tuition and hours still needed; no à la carte prices; admissions call for individual courses; no gaps', async () => {
   const page = await newPage(BASE2);
   for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
     await pick(page, k);
-    assert.deepEqual([await val(page, 'cost-core'), await val(page, 'cost-alacarte')], ['$6,255', '$5,670'], k);
-    assert.match(sq(await val(page, 'difference')), /Difference: \$585 more with the Core/);
-    assert.match(await val(page, 'rec-detail'), /structured “easy button”.*\$585 more than à la carte/);
-    assert.match(await val(page, 'provisional'), /À la carte price is provisional\..*Live à la carte course availability is unconfirmed\./);
-    assert.match(await txt(page, '[data-testid="route-alacarte"]'), /Provisional/);
+    assert.equal(await val(page, 'core-tuition'), '$4,327.20', k);
+    assert.match(await txt(page, '[data-testid="routes"]'), /including applicable education sales tax/);
+    assert.deepEqual([await val(page, 'hours-needed'), await val(page, 'hours-after-core')], ['150 hours', '51 hours']);
+    assert.equal(await txt(page, '[data-testid="edu-book"]'), 'Book a Free Admissions Call');
+    assert.equal(await page.getAttribute('[data-testid="edu-book"]', 'href'), 'https://calendar.app.google/Ev9VQzLrNqJphaKt5');
+    assert.match(await txt(page, '[data-testid="routes"]'), /which individual courses you can take and what they’ll cost/);
+    assert.match(await val(page, 'rec-detail'), /structured “easy button”/);
+    const main = await page.textContent('main');
+    for (const gone of ['$6,255', '$5,670', '$585', 'Difference', 'Provisional', 'provisional', 'cost-alacarte']) assert.ok(!main.includes(gone), `${k}: page shows ${gone}`);
   }
-  await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15); await setNum(page, 'skills', 60); await setNum(page, 'skillsLive', 30);
+  await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15);
+  assert.equal(await val(page, 'hours-needed'), '60 hours');
+  assert.match(await val(page, 'rec'), /individualized educational pathway/);
+  assert.ok(!(await page.textContent('main')).includes('$2,268'), 'individual hours not priced');
+  await setNum(page, 'skills', 60); await setNum(page, 'skillsLive', 30);
   assert.equal(await val(page, 'rec'), 'No education gaps are estimated from what you entered.');
-  assert.equal(await page.locator('[data-testid="routes"]').count(), 0, 'no purchase routes when nothing is needed');
+  assert.equal(await page.locator('[data-testid="routes"]').count(), 0, 'nothing to buy');
+  assert.equal(await val(page, 'sum-edu'), '$0');
   assert.match(await val(page, 'aasect-decides'), /NWIOI provides continuing education\. AASECT decides which hours count and awards certification\./);
   await page.close();
 });
