@@ -341,7 +341,7 @@ test('planner: zero prior education → the Core may fit; numbers update instant
   await setNum(page, 'core', 90); await setNum(page, 'coreLive', 15);
   assert.equal(await val(page, 'rem-core'), '0 hours', 'updates on input');
   assert.match(await val(page, 'rec'), /You may not need a full certification education program/);
-  assert.equal(await val(page, 'edu-savings'), '$3,402');
+  assert.equal(await val(page, 'edu-savings'), '90 hours');
   assert.match(sq(await val(page, 'sum-edu')), /Not priced/);
   await page.close();
 });
@@ -430,7 +430,9 @@ test('planner: SAR completed and not completed; summary savings by category', as
   assert.equal(await val(page, 'sum-sar'), '$0');
   assert.equal(await page.isVisible('[data-sar-budget]'), false);
   assert.deepEqual([sq(await val(page, 'sum-edu')), await val(page, 'sum-sup'), await val(page, 'sum-total')], ['Not priced', '$2,500', '$2,500']);
-  assert.deepEqual([await val(page, 'sum-save-edu'), await val(page, 'sum-save-sup'), await val(page, 'sum-save-total')], ['$3,024', '$1,000', '$4,024']);
+  assert.deepEqual([await val(page, 'sum-save-edu'), await val(page, 'sum-save-sup')], ['80 hours', '$1,000']);
+  assert.equal(await page.locator('[data-testid="sum-save-total"]').count(), 0, 'no mixed hours/dollars total');
+  assert.ok(!(await page.textContent('main')).includes('replacement value'), 'no dollar replacement value');
   await page.close();
 });
 

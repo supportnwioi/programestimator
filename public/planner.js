@@ -224,7 +224,7 @@ function update() {
       <div class="tile"><span class="tile-l">Core Knowledge remaining</span><strong data-testid="rem-core">${h(e.remainingCore)}</strong><span class="small muted">${e.remainingCoreLive} live</span></div>
       <div class="tile"><span class="tile-l">Skills training remaining</span><strong data-testid="rem-skills">${h(e.remainingSkills)}</strong><span class="small muted">${e.remainingSkillsLive} live</span></div>
       <div class="tile"><span class="tile-l">Live hours remaining</span><strong data-testid="rem-live">${h(e.remainingLive)}</strong><span class="small muted">${e.remainingCoreLive} CKA · ${e.remainingSkillsLive} skills</span></div>
-      <div class="tile save"><span class="tile-l">Potential savings</span><strong data-testid="edu-savings">${money(e.savings)}</strong><span class="small">replacement value</span></div>
+      <div class="tile save"><span class="tile-l">Potential savings</span><strong data-testid="edu-savings">${h(e.savingsHours)}</strong><span class="small">you may not need to repeat</span></div>
     </div>
     ${e.notes.map((n) => `<p class="small note" data-testid="edu-note">${esc(n)}</p>`).join('')}
     <div class="rec">${msg}</div>
@@ -232,7 +232,7 @@ function update() {
     ${reviewBox}
     <p class="small muted" data-testid="aasect-decides">NWIOI provides continuing education. AASECT decides which hours count and awards certification.</p>
     ${det('edu-math', 'How we estimated this', `<ul class="small">
-      <li><strong>Potential savings</strong> are the estimated replacement value of your previous education: ${h(e.eligible)} × ${money(e.rate)} per CEU (NWIOI’s rate including 8% education sales tax), compared with completing all ${e.required} hours. Acceptance of prior education isn’t guaranteed.</li>
+      <li><strong>Potential savings</strong> are the ${h(e.savingsHours)} of your previous education that may count toward the ${e.required} required hours, so you may not need to repeat them. Acceptance of prior education isn’t guaranteed.</li>
       <li><strong>99-CEU Core</strong> (30 live hours, 69 self-paced; ${tuition} including applicable education sales tax): ${e.core.useful} of its 99 CEUs would fill requirements you still have${e.core.after ? `; ${h(e.core.after)} would still be needed after it` : ''}.</li>
       <li><strong>Individual courses:</strong> which ones you can take and what they cost are confirmed with admissions, so they aren’t priced here.</li>
       <li>We recommend the Core when at least ${cfg.pricing.core.fitMinUsefulCeus} of its 99 CEUs would fill requirements you still have, including its live skills training.</li>
@@ -275,9 +275,8 @@ function update() {
     ${sum.educationUnpricedHours ? `<p class="small note" data-testid="edu-unpriced">This total doesn’t include ${h(sum.educationUnpricedHours)} of individual coursework${e.recommendation === 'core' ? ' still needed after the Core' : ''}. <a href="${esc(cfg.links.bookCall)}" target="_blank" rel="noopener">Book a Free Admissions Call</a> to find out which individual courses you can take and what they’ll cost.</p>` : ''}
     ${sum.supervision === null ? '<p class="small note" data-testid="sup-excluded">Supervision isn’t included in this total. AASECT still requires it; add it in step 2 to estimate it.</p>' : ''}
     <div class="savings-box"><h3>Potential savings</h3><table class="rows"><tbody>
-      ${savingsLine('From previous education', sum.savingsEducation, 'sum-save-edu', ` vs. buying all ${e.required} hours at ${money(e.rate)}`)}
-      ${state.includeSup ? savingsLine('From optimized supervision', sum.savingsSupervision, 'sum-save-sup', ' vs. all remaining supervision individually') : ''}
-      <tr class="total save"><th scope="row">Total potential savings</th><td data-testid="sum-save-total">${money(sum.savingsTotal)}</td></tr>
+      <tr class="save"><th scope="row">Previous education<span class="small muted">hours you may not need to repeat, of ${e.required}</span></th><td data-testid="sum-save-edu">${h(sum.savingsEducationHours)}</td></tr>
+      ${state.includeSup ? savingsLine('Optimized supervision', sum.savingsSupervision, 'sum-save-sup', ' at your rates, vs. all remaining supervision individually') : ''}
     </tbody></table></div>
     <p class="small muted">Estimates for planning only. Prices include 8% education sales tax where it applies. Supervision and SAR figures use your own assumptions. Acceptance of previous education is decided by AASECT.</p>`;
   renderBar(sum);
@@ -300,7 +299,7 @@ function renderBar(sum) {
   $bar.hidden = false;
   document.body.classList.add('has-bar');
   $bar.innerHTML = `<div class="bar-inner"><span><span class="small">Remaining investment</span><strong data-testid="bar-total">${money(sum.total)}</strong></span>
-    <span class="bar-save"><span class="small">Potential savings</span><strong>${money(sum.savingsTotal)}</strong></span>
+    <span class="bar-save"><span class="small">Potential savings</span><strong data-testid="bar-save">${h(sum.savingsEducationHours)}</strong></span>
     <a class="btn small-btn" href="#summary">Breakdown</a></div>`;
   syncBar();
 }

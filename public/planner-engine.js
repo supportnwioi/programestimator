@@ -93,8 +93,8 @@ export function education(path, pricing, input = {}) {
     remainingCore: remCore, remainingSkills: remSkills, remainingCoreLive: remCoreLive, remainingSkillsLive: remSkillsLive,
     remainingLive: remCoreLive + remSkillsLive,
     progress: required ? eligible / required : 0,
-    savings: round2(eligible * rate),
-    baseline: round2(required * rate),
+    // Potential savings are shown in hours only for now: prior hours that may not need repeating.
+    savingsHours: eligible,
     rate,
     core: { tuition: pricing.core.tuitionWithTax, useful, wasted: round2(pricing.core.ceus - useful), after, remainingCoreAfter: remCoreAfter, remainingSkillsAfter: remSkillsAfter },
     pendingSkills, review,
@@ -196,7 +196,7 @@ export function plan(path, settings, input = {}) {
     summary: {
       education: edu.investment, educationUnpricedHours: edu.unpricedHours, supervision: supCost, sar: s.cost,
       total: round2((edu.investment ?? 0) + (supCost ?? 0) + s.cost),
-      savingsEducation: edu.savings, savingsSupervision: supSavings, savingsTotal: round2(edu.savings + supSavings),
+      savingsEducationHours: edu.savingsHours, savingsSupervision: supSavings,
     },
   };
 }

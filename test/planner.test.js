@@ -44,7 +44,7 @@ test('zero prior education and zero supervision, all three pathways', () => {
   for (const k of ['sexuality_educator', 'sexuality_counselor', 'sex_therapist']) {
     const r = run(k, { includeSupervision: true, supervision: rates });
     const e = r.education;
-    assert.deepEqual([e.eligible, e.remaining, e.remainingCore, e.remainingSkills, e.remainingLive, e.savings], [0, 150, 90, 60, 45, 0], k);
+    assert.deepEqual([e.eligible, e.remaining, e.remainingCore, e.remainingSkills, e.remainingLive, e.savingsHours], [0, 150, 90, 60, 45, 0], k);
     assert.equal(e.recommendation, 'core', `${k}: the whole Core is useful`);
     assert.deepEqual([e.investment, e.unpricedHours, e.core.after], [4327.2, 51, 51], 'Core tuition priced; hours after the Core reported, not priced');
   }
@@ -58,11 +58,12 @@ test('partially and fully completed education; live hours are part of the totals
   const t = P('sex_therapist');
   const part = education(t, cfg.pricing, { core: 60, coreLive: 10, skills: 20, skillsLive: 5 });
   assert.deepEqual([part.remainingCore, part.remainingSkills, part.remainingCoreLive, part.remainingSkillsLive, part.remaining, part.eligible], [30, 40, 5, 25, 70, 80]);
-  assert.equal(part.savings, 80 * 37.8);
+  assert.equal(part.savingsHours, 80);
+  assert.ok(!('savings' in part) && !('baseline' in part), 'no dollar savings for education');
   const noLive = education(t, cfg.pricing, { core: 90, skills: 60 });
   assert.deepEqual([noLive.remainingCore, noLive.remainingSkills, noLive.remaining], [15, 30, 45], 'live minimums still apply when hours are complete');
   const full = education(t, cfg.pricing, { core: 90, coreLive: 15, skills: 60, skillsLive: 30 });
-  assert.deepEqual([full.remaining, full.eligible, full.savings, full.recommendation, full.investment], [0, 150, 5670, 'none', 0]);
+  assert.deepEqual([full.remaining, full.eligible, full.savingsHours, full.recommendation, full.investment], [0, 150, 150, 'none', 0]);
   const over = education(t, cfg.pricing, { core: 200, coreLive: 300, skills: 10, skillsLive: 40 });
   assert.deepEqual([over.counted.core, over.counted.coreLive, over.counted.skillsLive], [90, 90, 10], 'capped at the requirement and at the category');
   assert.equal(over.notes.length, 3);
@@ -180,7 +181,7 @@ test('summary: totals, savings by category, supervision excluded is shown as not
   assert.deepEqual([r.summary.education, r.summary.educationUnpricedHours, r.summary.supervision, r.summary.sar, r.summary.total], [null, 70, 2500, 650, 3150], 'individual coursework isn’t priced or added');
   const core = run('sexuality_counselor', { education: {}, includeSupervision: false, sar: {} });
   assert.deepEqual([core.summary.education, core.summary.educationUnpricedHours, core.summary.total], [4327.2, 51, 4327.2 + 650]);
-  assert.deepEqual([r.summary.savingsEducation, r.summary.savingsSupervision, r.summary.savingsTotal], [80 * 37.8, 1000, 80 * 37.8 + 1000]);
+  assert.deepEqual([r.summary.savingsEducationHours, r.summary.savingsSupervision, 'savingsTotal' in r.summary, 'savingsEducation' in r.summary], [80, 1000, false, false], 'education savings in hours; no mixed total');
   const ex = run('sexuality_counselor', { education: { core: 60 }, includeSupervision: false, supervision: { ...rates } });
   assert.deepEqual([ex.summary.supervision, ex.summary.savingsSupervision], [null, 0]);
   assert.equal(ex.summary.total, 4327.2 + 650);
